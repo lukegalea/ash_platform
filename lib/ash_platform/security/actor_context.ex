@@ -269,7 +269,10 @@ defmodule AshPlatform.Security.ActorContext do
 
       @doc """
       The context of `actor`: the one it carries, or one built for it. Idempotent.
-      See `AshPlatform.Security.ActorContext.for_actor/3`.
+
+      A privileged system actor gets `system/1` in `opts[:tenant]`; an unprivileged one
+      and `nil` get an empty context; an automation principal gets a context naming it;
+      a person gets `build/2`. A context passed in is returned as it is.
       """
       def for_actor(actor, opts \\ []),
         do: AshPlatform.Security.ActorContext.for_actor(__MODULE__, actor, opts)
