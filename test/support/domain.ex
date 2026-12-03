@@ -1,0 +1,19 @@
+defmodule AshPlatform.Test.Domain do
+  @moduledoc false
+  use Ash.Domain, validate_config_inclusion?: false
+
+  resources do
+    resource AshPlatform.Test.BusinessUnit
+    resource AshPlatform.Test.Privilege
+    resource AshPlatform.Test.RolePrivilege
+    resource AshPlatform.Test.UserRole
+    resource AshPlatform.Test.TeamRole
+    resource AshPlatform.Test.TeamMembership
+    resource AshPlatform.Test.AccessGrant
+    resource AshPlatform.Test.AutomationRole
+    resource AshPlatform.Test.Thing
+    resource AshPlatform.Test.Diary
+    resource AshPlatform.Test.Unit
+    resource AshPlatform.Test.Setting
+  end
+end

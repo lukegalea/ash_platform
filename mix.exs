@@ -1,0 +1,56 @@
+defmodule AshPlatform.MixProject do
+  use Mix.Project
+
+  @version "0.1.0"
+  @source_url "https://github.com/lukegalea/ash_platform"
+
+  def project do
+    [
+      app: :ash_platform,
+      version: @version,
+      elixir: "~> 1.18",
+      start_permanent: Mix.env() == :prod,
+      elixirc_paths: elixirc_paths(Mix.env()),
+      description: """
+      The platform base resource and its grant model for Ash: ownership, provenance,
+      lifecycle, tenancy, audit and soft delete inherited by every resource, and an
+      additive union of grants whose checks never query. The package ships the base
+      builder, the checks and the actor context machinery; the host declares its base,
+      its context and its concrete resources.
+      """,
+      source_url: @source_url,
+      deps: deps(),
+      package: package(),
+      docs: [main: "readme", extras: ["README.md", "CHANGELOG.md"]]
+    ]
+  end
+
+  def application do
+    [extra_applications: [:logger]]
+  end
+
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_), do: ["lib"]
+
+  defp deps do
+    [
+      {:ash, "~> 3.34"},
+      {:spark, "~> 2.0"},
+      # Test resources drive the lifecycle with it; a host brings its own.
+      {:ash_state_machine, "~> 0.2", only: [:dev, :test]},
+      {:picosat_elixir, "~> 0.2", only: [:dev, :test]},
+      {:ex_doc, "~> 0.34", only: :dev, runtime: false},
+      # Required by Spark.Formatter, which formats the DSL blocks.
+      {:sourceror, "~> 1.7", only: [:dev, :test]}
+    ]
+  end
+
+  defp package do
+    [
+      maintainers: ["Luke Galea"],
+      licenses: ["MIT"],
+      links: %{"GitHub" => @source_url},
+      files: ~w(lib .formatter.exs mix.exs README.md LICENSE usage-rules.md CHANGELOG.md)
+    ]
+  end
+end

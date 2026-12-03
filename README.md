@@ -1,0 +1,86 @@
+# AshPlatform
+
+A platform base for [Ash](https://ash-hq.org) applications: one base resource that every
+resource of a host uses, and an additive grant model whose policy checks never query.
+
+## What a resource inherits
+
+A resource that uses the host's base gets, without restating them:
+
+- **ownership** (user, team or business-unit owned, or organization-owned) with the
+  denormalised owning columns the grant filters read;
+- **provenance**: who created and last changed the row, and on whose behalf;
+- a **lifecycle** status with derived state and status codes, driven by a state machine;
+- **optimistic locking** on every update;
+- **tenancy** by `organization_id`;
+- **audit** into the host's single event log, with `sensitive?` values redacted;
+- **soft delete**;
+- **authorization**: a tenant boundary ahead of a union of grants.
+
+## The grant model
+
+A role grants a verb on a resource at a depth: `:basic` (what I or my teams own),
+`:local` (my business unit), `:deep` (its subtree) or `:global` (the tenant). A person
+reaches a row when any grant they hold reaches it, through a role they hold directly or
+through a team, or a record shared with them. Grants only add: there is no `forbid_if` in
+the row-access policies, so the order of grants never matters.
+
+Every check reads an actor context computed once per request (`AshPlatform.Security.ActorContext`):
+team ids, business-unit subtrees, the grant map, the shared-record sets. A check never
+queries.
+
+## The host declares the concrete parts
+
+The package ships the machinery; the host keeps its tables, domains and data layer.
+
+```elixir
+defmodule MyApp.Resource do
+  use AshPlatform.Resource,
+    event_log: MyApp.Audit.EventLog,
+    audit_changes: [MyApp.Changes.StampCorrelation],
+    extensions: [AshAdmin.Resource]
+end
+
+defmodule MyApp.SystemActor do
+  use AshPlatform.SystemActor,
+    actors: [oban: "The job runner.", seed: "Seeding.", system: "Generic fallback."],
+    machinery: :oban
+end
+
+defmodule MyApp.Security.ActorContext do
+  use AshPlatform.Security.ActorContext,
+    business_unit: MyApp.Accounts.BusinessUnit,
+    team_membership: MyApp.Accounts.TeamMembership,
+    user_role: MyApp.Security.UserRole,
+    team_role: MyApp.Security.TeamRole,
+    role_privilege: MyApp.Security.RolePrivilege,
+    access_grant: MyApp.Security.AccessGrant
+end
+
+# config/config.exs
+config :ash_platform, actor_context: MyApp.Security.ActorContext
+
+defmodule MyApp.Sales.Opportunity do
+  use MyApp.Resource,
+    domain: MyApp.Sales,
+    human_only: [:close]
+
+  # attributes, actions ...
+end
+```
+
+A request then attaches the context to its actor once
+(`MyApp.Security.ActorContext.attach(user, MyApp.Security.ActorContext.build(user))`), and
+every read and write after that is authorized from it.
+
+## Dependencies
+
+The package depends on `ash` and `spark`. The base names extensions from other packages
+when a resource turns them on, so a host that uses them brings them itself:
+`ash_postgres` (the default data layer), `ash_events` (audit), `ash_archival` (soft
+delete), `ash_state_machine` (the lifecycle), and `ash_json_api` and `ash_graphql` (a
+resource with an `api_type`).
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
