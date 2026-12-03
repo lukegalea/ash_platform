@@ -21,7 +21,7 @@ defmodule AshPlatform.Security.Checks.SystemActor do
   alias AshPlatform.SystemActor
 
   @impl true
-  def describe(_opts), do: "actor is a privileged system actor"
+  def describe(_opts), do: "actor is a system actor (never an unprivileged one)"
 
   @impl true
   # An unprivileged system actor is an attribution label, not an authority. It never
