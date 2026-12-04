@@ -12,3 +12,6 @@
 - A `:global` grant on a tenant-scoped resource is bounded by the actor's tenant, so a
   call that names no tenant reads the actor's own tenant's rows rather than every
   tenant's.
+- An automation principal is recognised by its struct before the context it carries, so
+  one acting with a person's whole context attached is still refused a `human_only`
+  action (`AshPlatform.Security.ActorContext.automation?/1`).
