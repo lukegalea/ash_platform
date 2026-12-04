@@ -15,7 +15,10 @@ defmodule AshPlatform do
     * its actor context, `use AshPlatform.Security.ActorContext`, naming the host's own
       role, grant, team and business-unit resources
       (`AshPlatform.Security.ActorContext`), and
-      `config :ash_platform, actor_context: MyApp.Security.ActorContext`.
+      `config :ash_platform, actor_context: MyApp.Security.ActorContext`;
+    * its privileged-role reads, `use AshPlatform.Security.PrivilegedRoles`, over a
+      privilege resource that implements `AshPlatform.Security.PrivilegeCatalogue`;
+    * its boot-time privilege sync, `use AshPlatform.PrivilegeSync`.
 
   The host keeps its tables, its domains, its data layer and its policies.
   """
