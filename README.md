@@ -73,6 +73,23 @@ A request then attaches the context to its actor once
 (`MyApp.Security.ActorContext.attach(user, MyApp.Security.ActorContext.build(user))`), and
 every read and write after that is authorized from it.
 
+## The privilege catalogue is derived
+
+A role grants privileges, and privileges describe the software, so the catalogue is
+derived rather than authored: `AshPlatform.Security.PrivilegeCatalogue.desired_privileges/2`
+gives one row per verb per resource, and one per secured column, each with the depths its
+ownership model can reach. The host names what it governs, and writes the rows:
+
+```elixir
+resources =
+  AshPlatform.Security.PrivilegeCatalogue.platform_resources(
+    Application.get_env(:my_app, :ash_domains, []),
+    [MyApp.Audit.EventLog]
+  )
+
+AshPlatform.Security.PrivilegeCatalogue.desired_privileges(MyApp.Security.Privilege, resources)
+```
+
 ## Privileged roles, operator-only privileges and the boot-time sync
 
 A role is privileged by what it grants, never by its name. The host's privilege resource
