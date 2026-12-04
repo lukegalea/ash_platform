@@ -17,3 +17,13 @@ defmodule AshPlatform.Test.Domain do
     resource AshPlatform.Test.Setting
   end
 end
+
+defmodule AshPlatform.Test.AuthorityDomain do
+  @moduledoc false
+  # The test host's domain of who may do what.
+  use Ash.Domain, validate_config_inclusion?: false
+
+  resources do
+    resource AshPlatform.Test.Role
+  end
+end

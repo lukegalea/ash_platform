@@ -552,7 +552,10 @@ defmodule AshPlatform.Security.ActorContext do
     |> Enum.map(& &1.team_id)
   end
 
-  defp active_teams(query, membership) do
+  @doc false
+  # Also read by `AshPlatform.Security.PrivilegedRoles.holder_ids/2`, which counts who
+  # holds a role exactly as the context does.
+  def active_teams(query, membership) do
     team = Ash.Resource.Info.relationship(membership, :team)
 
     if team && Ash.Resource.Info.attribute(team.destination, :archived_at),

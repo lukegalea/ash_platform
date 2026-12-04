@@ -52,6 +52,25 @@ defmodule AshPlatform.Test.Privilege do
     attribute :can_be_global, :boolean, default: true, public?: true
   end
 
+  # The test host's catalogue: Setting is the operator's, Thing's change-authority
+  # action and every write on the test domain's Role are privileged.
+  @behaviour AshPlatform.Security.PrivilegeCatalogue
+
+  @impl true
+  def operator_only?(resource_name), do: resource_name == inspect(AshPlatform.Test.Setting)
+
+  @impl true
+  def privileged_pairs,
+    do:
+      AshPlatform.Security.PrivilegeCatalogue.authority_pairs(
+        [AshPlatform.Test.Thing, AshPlatform.Test.Role],
+        [AshPlatform.Test.AuthorityDomain]
+      )
+
+  @impl true
+  def privileged?(resource_name, verb, pairs \\ privileged_pairs()),
+    do: operator_only?(resource_name) or MapSet.member?(pairs, {resource_name, verb})
+
   actions do
     defaults [
       :read,
@@ -101,6 +120,27 @@ defmodule AshPlatform.Test.RolePrivilege do
     create :grant do
       accept [:role_id, :depth, :privilege_id]
       validate AshPlatform.Security.Validations.DepthLegalForPrivilege
+    end
+
+    # The audited grant: the operator-only refusal and the privileged stamp. The stamped
+    # metadata comes back on the record so a test can read it.
+    create :audited_grant do
+      accept [:role_id, :depth, :privilege_id]
+
+      validate {AshPlatform.Security.Validations.OperatorPrivilegeNeedsSystemActor,
+                granted_by: "the operator task"}
+
+      change {AshPlatform.Security.Changes.StampPrivilegeGrant,
+              privileged_roles: AshPlatform.Test.PrivilegedRoles}
+
+      change after_action(fn changeset, record, _context ->
+               {:ok,
+                Ash.Resource.put_metadata(
+                  record,
+                  :audit_metadata,
+                  changeset.context[:ash_events_metadata]
+                )}
+             end)
     end
   end
 
@@ -293,4 +333,40 @@ defmodule AshPlatform.Test.ActorContext do
   # The host fills its own fields once a person's context is built.
   def extend(context, user, _opts),
     do: %{context | notes: [:extended], badge: Map.get(user, :badge)}
+end
+
+defmodule AshPlatform.Test.Role do
+  @moduledoc false
+  # In a domain of its own, which the test catalogue names as an authority domain.
+  use AshPlatform.Test.Resource,
+    domain: AshPlatform.Test.AuthorityDomain,
+    data_layer: Ash.DataLayer.Ets,
+    ownership: :none,
+    lifecycle?: false,
+    audit?: false,
+    archival?: false,
+    policies?: false
+
+  attributes do
+    uuid_primary_key :id
+    attribute :name, :string, allow_nil?: false, public?: true
+  end
+
+  actions do
+    defaults [:read, create: [:name]]
+  end
+
+  policies do
+    policy always() do
+      authorize_if always()
+    end
+  end
+end
+
+defmodule AshPlatform.Test.PrivilegedRoles do
+  @moduledoc false
+  use AshPlatform.Security.PrivilegedRoles,
+    actor_context: AshPlatform.Test.ActorContext,
+    privilege: AshPlatform.Test.Privilege,
+    role: AshPlatform.Test.Role
 end
