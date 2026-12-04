@@ -254,6 +254,40 @@ defmodule AshPlatform.Security.GrantsTest do
       assert filter == query.filter
     end
 
+    test "a column's :global grant stays true: the row grant bounds the call", %{
+      org: org,
+      bu: bu
+    } do
+      user = person(bu)
+      assign(org, user, role_with(org, [{Thing, :read, :global}]))
+
+      Ash.create!(
+        RolePrivilege,
+        %{
+          role_id: role_with(org, []),
+          depth: :global,
+          privilege_id:
+            Ash.create!(
+              Privilege,
+              %{
+                resource_name: AshPlatform.Security.Checks.RoleGrant.field_key(Thing, :secret),
+                access_right: :read,
+                name: "prvReadThingSecret"
+              },
+              authorize?: false
+            ).id
+        },
+        tenant: org,
+        authorize?: false
+      )
+      |> then(&assign(org, user, &1.role_id))
+
+      read = %{resource: Thing, action: Ash.Resource.Info.action(Thing, :read)}
+
+      assert AshPlatform.Security.Checks.RoleGrant.filter(acting(user), read, field: :secret) ==
+               true
+    end
+
     test "a person with no grant reads nothing with no tenant", %{
       org: org,
       other_org: other,

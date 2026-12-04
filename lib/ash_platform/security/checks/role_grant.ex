@@ -30,6 +30,10 @@ defmodule AshPlatform.Security.Checks.RoleGrant do
   adds what it adds. On a resource with no tenant the filter stays `true`, so a host keeps
   privileges on untenanted resources that hold tenants' rows away from tenant roles.
 
+  A column's grant (`field:`, below) at `:global` stays `true`: it decides what is shown
+  on rows a row grant has already admitted, and the row grant is what bounds the call to
+  the actor's tenant.
+
   ## A filter check, not a simple check
 
   Implemented as `Ash.Policy.FilterCheck` so **reads narrow instead of failing**.
@@ -125,7 +129,7 @@ defmodule AshPlatform.Security.Checks.RoleGrant do
 
       true ->
         grant = ActorContext.grant(context, granted_on, verb)
-        build_filter(grant, context, authorizer)
+        build_filter(grant, context, authorizer, field)
     end
   end
 
@@ -141,13 +145,21 @@ defmodule AshPlatform.Security.Checks.RoleGrant do
     AccessRight.for_action_type(authorizer.action.type)
   end
 
-  defp build_filter(grant, context, %{resource: resource} = authorizer) do
-    if grant.global? do
-      tenant_clause(context, authorizer)
-    else
-      [business_unit_clause(grant, resource), basic_clause(grant, context, resource)]
-      |> Enum.reject(&is_nil/1)
-      |> combine()
+  defp build_filter(grant, context, %{resource: resource} = authorizer, field) do
+    cond do
+      # A column's grant decides what is shown on rows a row grant has already admitted,
+      # and the row grant is what bounds a call to the actor's tenant. At `:global` the
+      # column is shown on every one of them.
+      grant.global? and not is_nil(field) ->
+        true
+
+      grant.global? ->
+        tenant_clause(context, authorizer)
+
+      true ->
+        [business_unit_clause(grant, resource), basic_clause(grant, context, resource)]
+        |> Enum.reject(&is_nil/1)
+        |> combine()
     end
   end
 
