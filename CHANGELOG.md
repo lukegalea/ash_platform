@@ -13,6 +13,10 @@
   (`AshPlatform.Attribution`), the grant union's checks and policy set
   (`AshPlatform.Security.*`), the actor context machinery
   (`AshPlatform.Security.ActorContext`) and the audit redaction change.
+- The privilege catalogue is derived in the package: `PrivilegeCatalogue.desired_privileges/2`
+  over the resources the host names (`platform_resources/2`), with `legal_depths/1`,
+  `legal_depths_for/3`, `widest_depth/1`, `privilege_name/2` and `base_resource_name/1`.
+  The behaviour gains `owner_only?/1`.
 - Privileged roles and operator-only privileges: the `AshPlatform.Security.PrivilegeCatalogue`
   behaviour a host's privilege resource implements, with the authority pairs derived from
   `changes_authority` and the host's authority domains; the host-declared

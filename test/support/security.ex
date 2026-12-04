@@ -60,6 +60,12 @@ defmodule AshPlatform.Test.Privilege do
   def operator_only?(resource_name), do: resource_name == inspect(AshPlatform.Test.Setting)
 
   @impl true
+  def owner_only?(resource_name),
+    do:
+      AshPlatform.Security.PrivilegeCatalogue.base_resource_name(resource_name) ==
+        inspect(AshPlatform.Test.Diary)
+
+  @impl true
   def privileged_pairs,
     do:
       AshPlatform.Security.PrivilegeCatalogue.authority_pairs(
