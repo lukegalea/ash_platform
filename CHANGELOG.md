@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A system actor has authority only when a host's catalogue declares its name and does not
+  mark it unprivileged. A struct with no catalogue, or one the catalogue does not declare,
+  takes no bypass and resolves to an empty context (`SystemActor.privileged?/1` fails
+  closed; `declared?/1`).
 - The platform base, extracted from a host application: the base resource builder
   (`AshPlatform.Resource`) and its `platform` section (`AshPlatform.SystemAttributes`),
   the transformers and verifiers it carries, the lifecycle, the system-actor catalogue
