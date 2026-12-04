@@ -217,6 +217,124 @@ defmodule AshPlatform.Security.GrantsTest do
       assert {:error, %Ash.Error.Forbidden{}} =
                Ash.read(Thing, actor: acting(user), tenant: other)
     end
+
+    # Platform multitenancy is `global? true`: a tenant-scoped resource can be read with
+    # no tenant, and the data layer then adds no tenant filter. A `:global` grant is every
+    # record in the context's tenant, so it bounds such a read itself.
+    test "a :global grant on a read with no tenant reaches its own tenant's rows only", %{
+      org: org,
+      other_org: other,
+      bu: bu
+    } do
+      user = person(bu)
+      assign(org, user, role_with(org, [{Thing, :read, :global}]))
+      mine = thing!(org, %{owner_id: Ash.UUID.generate(), owning_business_unit_id: bu})
+      _theirs = thing!(other, %{owner_id: Ash.UUID.generate(), owning_business_unit_id: bu})
+
+      assert read_as(acting(user), nil) == MapSet.new([mine.id])
+      assert read_as(acting(user), org) == MapSet.new([mine.id])
+    end
+
+    test "a :global read naming the tenant is authorized outright, with no filter added", %{
+      org: org,
+      bu: bu
+    } do
+      user = person(bu)
+      assign(org, user, role_with(org, [{Thing, :read, :global}]))
+      query = Ash.Query.for_read(Thing, :read, %{}, actor: acting(user), tenant: org)
+
+      assert {:ok, true, %Ash.Query{filter: filter}} =
+               Ash.can(query, acting(user),
+                 tenant: org,
+                 alter_source?: true,
+                 run_queries?: false,
+                 maybe_is: false
+               )
+
+      assert filter == query.filter
+    end
+
+    test "a column's :global grant stays true: the row grant bounds the call", %{
+      org: org,
+      bu: bu
+    } do
+      user = person(bu)
+      assign(org, user, role_with(org, [{Thing, :read, :global}]))
+
+      Ash.create!(
+        RolePrivilege,
+        %{
+          role_id: role_with(org, []),
+          depth: :global,
+          privilege_id:
+            Ash.create!(
+              Privilege,
+              %{
+                resource_name: AshPlatform.Security.Checks.RoleGrant.field_key(Thing, :secret),
+                access_right: :read,
+                name: "prvReadThingSecret"
+              },
+              authorize?: false
+            ).id
+        },
+        tenant: org,
+        authorize?: false
+      )
+      |> then(&assign(org, user, &1.role_id))
+
+      read = %{resource: Thing, action: Ash.Resource.Info.action(Thing, :read)}
+
+      assert AshPlatform.Security.Checks.RoleGrant.filter(acting(user), read, field: :secret) ==
+               true
+    end
+
+    test "a person with no grant reads nothing with no tenant", %{
+      org: org,
+      other_org: other,
+      bu: bu
+    } do
+      thing!(org, %{owner_id: Ash.UUID.generate(), owning_business_unit_id: bu})
+      thing!(other, %{owner_id: Ash.UUID.generate(), owning_business_unit_id: bu})
+
+      assert refused?(acting(person(bu)), nil)
+    end
+
+    test "a :global write with no tenant does not reach another tenant's row", %{
+      org: org,
+      other_org: other,
+      bu: bu
+    } do
+      user = person(bu)
+      assign(org, user, role_with(org, [{Thing, :write, :global}, {Thing, :read, :global}]))
+      theirs = thing!(other, %{owner_id: Ash.UUID.generate(), owning_business_unit_id: bu})
+
+      refute Ash.can?({theirs, :update}, acting(user))
+    end
+
+    test "a system actor still reads every tenant with no tenant", %{
+      org: org,
+      other_org: other,
+      bu: bu
+    } do
+      a = thing!(org, %{owner_id: Ash.UUID.generate(), owning_business_unit_id: bu})
+      b = thing!(other, %{owner_id: Ash.UUID.generate(), owning_business_unit_id: bu})
+
+      # ETS keeps other tests' rows, so the ones made here are a subset of the read.
+      assert MapSet.subset?(MapSet.new([a.id, b.id]), read_as(Test.SystemActor.seed(), nil))
+    end
+
+    test "a :global grant on a resource with no tenant still reaches every row", %{
+      org: org,
+      bu: bu
+    } do
+      user = person(bu)
+      assign(org, user, role_with(org, [{Test.Setting, :read, :global}]))
+
+      seeded = MapSet.new(for _ <- 1..2, do: Ash.Seed.seed!(Test.Setting, %{}).id)
+      read = Test.Setting |> Ash.read!(actor: acting(user)) |> MapSet.new(& &1.id)
+
+      assert MapSet.subset?(seeded, read)
+    end
   end
 
   describe "system actors" do

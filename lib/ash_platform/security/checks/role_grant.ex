@@ -7,13 +7,32 @@ defmodule AshPlatform.Security.Checks.RoleGrant do
 
   | Depth | Reaches |
   |---|---|
-  | `:global` | everything — the filter is simply `true` |
+  | `:global` | every record in the actor's tenant (see below) |
   | `:deep` / `:local` | `owning_business_unit_id ∈` the precomputed id set |
   | `:basic` | `owner_id` is the actor, or one of the actor's teams |
 
   `:deep` and `:local` collapse into one id set in
   `AshPlatform.Security.ActorContext`, so by the time this runs there is no
   hierarchy to walk.
+
+  ## `:global` is bounded by the actor's tenant
+
+  A `:global` grant means every record in the tenant the actor's context was built for
+  (`AshPlatform.Security.Types.PrivilegeDepth`), never every record. A call that names a
+  tenant is already bounded: a tenant other than the context's is refused
+  (`AshPlatform.Security.Checks.ForeignTenant`) and the data layer filters by the one
+  named, so the filter is `true`. A call that names none, on a resource tenant-scoped by
+  attribute (the base's multitenancy is `global? true`, which accepts it and then adds no
+  tenant filter), gets the tenant column equal to the context's `organization_id`: the
+  actor's own tenant's rows rather than every tenant's.
+
+  This is the grant's own reach, not a subtraction from the union: every other path still
+  adds what it adds. On a resource with no tenant the filter stays `true`, so a host keeps
+  privileges on untenanted resources that hold tenants' rows away from tenant roles.
+
+  A column's grant (`field:`, below) at `:global` stays `true`: it decides what is shown
+  on rows a row grant has already admitted, and the row grant is what bounds the call to
+  the actor's tenant.
 
   ## A filter check, not a simple check
 
@@ -110,7 +129,7 @@ defmodule AshPlatform.Security.Checks.RoleGrant do
 
       true ->
         grant = ActorContext.grant(context, granted_on, verb)
-        build_filter(grant, context, authorizer.resource)
+        build_filter(grant, context, authorizer, field)
     end
   end
 
@@ -126,15 +145,61 @@ defmodule AshPlatform.Security.Checks.RoleGrant do
     AccessRight.for_action_type(authorizer.action.type)
   end
 
-  defp build_filter(grant, context, resource) do
-    if grant.global? do
-      true
-    else
-      [business_unit_clause(grant, resource), basic_clause(grant, context, resource)]
-      |> Enum.reject(&is_nil/1)
-      |> combine()
+  defp build_filter(grant, context, %{resource: resource} = authorizer, field) do
+    cond do
+      # A column's grant decides what is shown on rows a row grant has already admitted,
+      # and the row grant is what bounds a call to the actor's tenant. At `:global` the
+      # column is shown on every one of them.
+      grant.global? and not is_nil(field) ->
+        true
+
+      grant.global? ->
+        tenant_clause(context, authorizer)
+
+      true ->
+        [business_unit_clause(grant, resource), basic_clause(grant, context, resource)]
+        |> Enum.reject(&is_nil/1)
+        |> combine()
     end
   end
+
+  # Depth :global -- every record in the context's tenant.
+  #
+  # A call that names a tenant needs no clause: `ForeignTenant` has refused any tenant
+  # but the context's, and the data layer filters by the one named. So it stays `true`,
+  # and a caller asking whether a read is authorized outright (`Ash.can/3`) is answered
+  # as before. A create needs none either: its row's tenant column is the call's tenant
+  # (it is not writable), and a filter would only force Ash to authorize the create
+  # after the insert. A resource that is not tenant-scoped by attribute has no column to
+  # say whose a row is, and is reached whole.
+  #
+  # What is left is a read, update or destroy of a tenant-scoped resource with no tenant,
+  # which `global? true` accepts with no tenant filter: the clause bounds it to the
+  # context's tenant. A context with no tenant holds no grants, so the `nil` clause is a
+  # fail-closed guard.
+  defp tenant_clause(context, authorizer) do
+    if tenantless_call_on_tenant_scoped?(authorizer) do
+      attribute = Ash.Resource.Info.multitenancy_attribute(authorizer.resource)
+
+      case context.organization_id do
+        nil -> false
+        organization_id -> expr(^Ash.Expr.ref(attribute) == ^organization_id)
+      end
+    else
+      true
+    end
+  end
+
+  defp tenantless_call_on_tenant_scoped?(%{action: %{type: :create}}), do: false
+
+  defp tenantless_call_on_tenant_scoped?(%{resource: resource} = authorizer) do
+    Ash.Resource.Info.multitenancy_strategy(resource) == :attribute and
+      is_nil(call_tenant(authorizer))
+  end
+
+  defp call_tenant(%{subject: %{to_tenant: tenant}}) when not is_nil(tenant), do: tenant
+  defp call_tenant(%{subject: %{tenant: tenant}}), do: tenant
+  defp call_tenant(_authorizer), do: nil
 
   # Depth :local / :deep -- the record's owning business unit is in reach.
   defp business_unit_clause(grant, resource) do
