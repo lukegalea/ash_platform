@@ -15,6 +15,27 @@ defmodule AshPlatform.SystemActorTest do
     assert SystemActor.privileged?(Actors.seed())
   end
 
+  test "a system actor no catalogue declares has no authority: it fails closed" do
+    refute SystemActor.privileged?(%SystemActor{name: :ai})
+    refute SystemActor.privileged?(%SystemActor{name: :seed, catalogue: nil})
+    refute SystemActor.privileged?(%SystemActor{name: :seed, catalogue: Enum})
+    refute SystemActor.privileged?(%SystemActor{name: :forged, catalogue: Actors})
+    refute SystemActor.privileged?(%{name: :seed, catalogue: Actors})
+    refute SystemActor.machinery?(%SystemActor{name: :oban})
+    refute SystemActor.machinery?(%SystemActor{name: :forged, catalogue: Actors})
+  end
+
+  test "a hand-built system actor takes no bypass and gets an empty context" do
+    for actor <- [%SystemActor{name: :ai}, %SystemActor{name: :seed}] do
+      refute AshPlatform.Security.Checks.SystemActor.match?(actor, nil, [])
+      context = AshPlatform.Test.ActorContext.for_actor(actor, [])
+      refute context.system?
+      assert context.grants == %{}
+    end
+
+    assert AshPlatform.Test.ActorContext.for_actor(Actors.seed(), []).system?
+  end
+
   test "only the catalogue's machinery actor is the machinery actor" do
     assert SystemActor.machinery?(Actors.oban())
     refute SystemActor.machinery?(Actors.seed())
