@@ -60,19 +60,36 @@ defmodule AshPlatform.SystemActor do
   def to_string(%__MODULE__{name: name}), do: Atom.to_string(name)
 
   @doc """
-  Whether a system actor has authority: false for a name its catalogue declares
-  `unprivileged`, true for every other one.
-  """
-  @spec privileged?(t()) :: boolean()
-  def privileged?(%__MODULE__{catalogue: nil}), do: true
+  Whether a system actor has authority: true only for a name a host's catalogue
+  (`use AshPlatform.SystemActor`) declares and does not mark `unprivileged`.
 
-  def privileged?(%__MODULE__{name: name, catalogue: catalogue}),
-    do: name not in catalogue.unprivileged()
+  Fails closed. A struct with no catalogue, a catalogue that is not a host catalogue, or
+  a name the catalogue does not declare has no authority, so a hand-built
+  `%AshPlatform.SystemActor{name: :ai}` never takes the system-actor bypass.
+  """
+  @spec privileged?(term()) :: boolean()
+  def privileged?(%__MODULE__{name: name, catalogue: catalogue} = actor) do
+    declared?(actor) and name not in catalogue.unprivileged()
+  end
+
+  def privileged?(_actor), do: false
+
+  @doc "Whether `actor`'s name is one its catalogue declares."
+  @spec declared?(term()) :: boolean()
+  def declared?(%__MODULE__{name: name, catalogue: catalogue})
+      when is_atom(name) and is_atom(catalogue) and not is_nil(catalogue) do
+    Code.ensure_loaded?(catalogue) and
+      function_exported?(catalogue, :__ash_platform_system_actors__, 0) and
+      name in catalogue.__ash_platform_system_actors__()
+  end
+
+  def declared?(_actor), do: false
 
   @doc "Whether `actor` is the system actor its catalogue names as `machinery`."
   @spec machinery?(term()) :: boolean()
-  def machinery?(%__MODULE__{name: name, catalogue: catalogue}) when not is_nil(catalogue),
-    do: name == catalogue.machinery()
+  def machinery?(%__MODULE__{name: name, catalogue: catalogue} = actor)
+      when not is_nil(catalogue),
+      do: declared?(actor) and name == catalogue.machinery()
 
   def machinery?(_actor), do: false
 
@@ -93,6 +110,9 @@ defmodule AshPlatform.SystemActor do
           }
         end
       end
+
+      @doc false
+      def __ash_platform_system_actors__, do: Keyword.keys(@ash_platform_actors)
 
       @doc "Every declared system actor."
       def all, do: Enum.map(Keyword.keys(@ash_platform_actors), &apply(__MODULE__, &1, []))
