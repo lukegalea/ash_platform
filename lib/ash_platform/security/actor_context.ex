@@ -182,13 +182,18 @@ defmodule AshPlatform.Security.ActorContext do
   @doc """
   Whether `actor` is an automation principal: the host's automation principal struct, or
   a context (carried or bare) naming one. Never builds a context.
+
+  The struct decides first. A principal is one whatever context it carries: one acting
+  with a person's whole context attached (no `automation` named on it) is still a
+  principal, and still never reaches a `human_only` action.
   """
   @spec automation?(term()) :: boolean()
   def automation?(actor) do
     cond do
+      automation_principal?(actor) -> true
       context?(actor) -> not is_nil(actor.automation)
       context = attached(actor) -> not is_nil(context.automation)
-      true -> automation_principal?(actor)
+      true -> false
     end
   end
 

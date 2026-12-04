@@ -451,6 +451,33 @@ defmodule AshPlatform.Security.GrantsTest do
                |> Ash.update()
     end
 
+    test "a principal carrying a person's whole context still never reaches a human-only action",
+         %{org: org, bu: bu} do
+      user = person(bu)
+      assign(org, user, role_with(org, [{Thing, :write, :global}, {Thing, :read, :global}]))
+      thing = thing!(org, %{owner_id: user.id, owning_business_unit_id: bu})
+
+      # The person's own context, attached as is: it names no automation principal, and
+      # the struct alone says this actor is one.
+      actor = %Test.AutomationPrincipal{
+        name: :helper,
+        id: user.id,
+        __ash_platform_context__: Test.ActorContext.build(user)
+      }
+
+      assert ActorContext.automation?(actor)
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               thing
+               |> Ash.Changeset.for_update(:approve, %{}, actor: actor)
+               |> Ash.update()
+
+      assert {:ok, _} =
+               thing
+               |> Ash.Changeset.for_update(:approve, %{}, actor: acting(user))
+               |> Ash.update()
+    end
+
     test "a principal with no context of its own has no authority", %{org: org, bu: bu} do
       thing!(org, %{owner_id: Ash.UUID.generate(), owning_business_unit_id: bu})
       assert refused?(%Test.AutomationPrincipal{name: :helper}, org)
