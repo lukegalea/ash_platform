@@ -235,6 +235,25 @@ defmodule AshPlatform.Security.GrantsTest do
       assert read_as(acting(user), org) == MapSet.new([mine.id])
     end
 
+    test "a :global read naming the tenant is authorized outright, with no filter added", %{
+      org: org,
+      bu: bu
+    } do
+      user = person(bu)
+      assign(org, user, role_with(org, [{Thing, :read, :global}]))
+      query = Ash.Query.for_read(Thing, :read, %{}, actor: acting(user), tenant: org)
+
+      assert {:ok, true, %Ash.Query{filter: filter}} =
+               Ash.can(query, acting(user),
+                 tenant: org,
+                 alter_source?: true,
+                 run_queries?: false,
+                 maybe_is: false
+               )
+
+      assert filter == query.filter
+    end
+
     test "a person with no grant reads nothing with no tenant", %{
       org: org,
       other_org: other,
