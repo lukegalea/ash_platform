@@ -74,9 +74,10 @@ defmodule AshPlatform.Security.AccessRight do
       iex> AshPlatform.Security.AccessRight.to_mask([:read, :write])
       3
   """
-  def to_mask(verbs) when is_list(verbs) do
-    Enum.reduce(verbs, 0, fn verb, acc -> Bitwise.bor(acc, bit(verb)) end)
-  end
+  def to_mask([]), do: 0
+
+  def to_mask([verb | rest]) when is_list(rest),
+    do: Bitwise.bor(bit(verb), to_mask(rest))
 
   @doc """
   Unpacks a mask back into verbs. Unknown bits are ignored rather than raising —

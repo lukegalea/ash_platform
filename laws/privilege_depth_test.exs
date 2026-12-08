@@ -168,5 +168,33 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       decide
       """
     )
+
+    law(implied_by_basic,
+      ensures: PrivilegeDepth.implied_by(:basic) == [:basic],
+      proof: ~LEAN"""
+      simp [«implied_by_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«=<"/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2»]
+      """
+    )
+
+    law(implied_by_local,
+      ensures: PrivilegeDepth.implied_by(:local) == [:local, :basic],
+      proof: ~LEAN"""
+      simp [«implied_by_local:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«=<"/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2»]
+      """
+    )
+
+    law(implied_by_deep,
+      ensures: PrivilegeDepth.implied_by(:deep) == [:deep, :local, :basic],
+      proof: ~LEAN"""
+      simp [«implied_by_deep:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«=<"/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2»]
+      """
+    )
+
+    law(implied_by_global,
+      ensures: PrivilegeDepth.implied_by(:global) == [:global, :deep, :local, :basic],
+      proof: ~LEAN"""
+      simp [«implied_by_global:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«=<"/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2»]
+      """
+    )
   end
 end
