@@ -73,4 +73,4 @@ jobs:
           restore-keys: laws-${{ runner.os }}-
       - run: mix deps.get
       - run: mix deps.compile
-      - run: mix test --only laws
+      - run: mix test test/laws --only laws
