@@ -20,6 +20,15 @@ defmodule AshPlatform.Laws.AccessRightTest do
   alias AshPlatform.Security.AccessRight
 
   laws "access right" do
+    cutoff_impls(Enumerable, except: [List])
+
+    # Sorting and comprehensions reach :lists' cycles, whose termination Lean cannot infer.
+    termination_suffix(&:lists.keymerge3_1/10, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&:lists.rkeymerge3_1/10, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&:lists.keysplit_1/8, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&:lists.keysplit_2/8, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&:lists.keymergel/4, ~LEAN"partial_fixpoint", recur: true)
+
     law(bit_write,
       ensures: AccessRight.bit(:write) == 2,
       proof: ~LEAN"""
