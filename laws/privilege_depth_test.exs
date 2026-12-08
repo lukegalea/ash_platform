@@ -169,3 +169,4 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       """
     )
   end
+end

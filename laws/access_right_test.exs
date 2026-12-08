@@ -41,3 +41,4 @@ defmodule AshPlatform.Laws.AccessRightTest do
       """
     )
   end
+end
