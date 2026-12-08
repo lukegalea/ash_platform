@@ -48,6 +48,8 @@ jobs:
     name: laws (non-blocking)
     continue-on-error: true
     runs-on: ubuntu-latest
+    env:
+      MIX_ENV: laws
     steps:
       - uses: actions/checkout@v4
       - uses: erlef/setup-beam@v1

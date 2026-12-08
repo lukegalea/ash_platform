@@ -29,14 +29,17 @@ defmodule AshPlatform.MixProject do
     [extra_applications: [:logger]]
   end
 
-  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(env) when env in [:test, :laws], do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
   defp deps do
     [
       {:ash, "~> 3.34"},
+      # Only the `laws` env compiles Lynx, and compiling it builds Lean. A default
+      # `mix test` therefore needs no Lean toolchain: `MIX_ENV=laws mix test --only laws`
+      # is the proof run, and CI's `laws` job is where it happens.
       {:lynx,
-       github: "josevalim/lynx", ref: "88f26c2cc842858e4eb74a0546c8af69e8e0e13d", only: :test},
+       github: "josevalim/lynx", ref: "88f26c2cc842858e4eb74a0546c8af69e8e0e13d", only: :laws},
       {:spark, "~> 2.0"},
       # Test resources drive the lifecycle with it; a host brings its own.
       {:ash_state_machine, "~> 0.2", only: [:dev, :test]},
