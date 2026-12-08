@@ -19,4 +19,3 @@ if Code.ensure_loaded?(Lynx.Case) do
       law(unconditional, ensures: true)
     end
   end
-end
