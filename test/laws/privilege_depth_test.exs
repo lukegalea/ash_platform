@@ -32,7 +32,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       ensures: PrivilegeDepth.covers?(:basic, :basic) == true,
       proof: ~LEAN"""
       simp [«reflexive_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -40,7 +39,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       ensures: PrivilegeDepth.covers?(:local, :local) == true,
       proof: ~LEAN"""
       simp [«reflexive_local:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -48,7 +46,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       ensures: PrivilegeDepth.covers?(:deep, :deep) == true,
       proof: ~LEAN"""
       simp [«reflexive_deep:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -56,7 +53,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       ensures: PrivilegeDepth.covers?(:global, :global) == true,
       proof: ~LEAN"""
       simp [«reflexive_global:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -66,7 +62,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
           PrivilegeDepth.covers?(:basic, :local) == false,
       proof: ~LEAN"""
       simp [«wider_local_covers_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2». Erlang.erlang.«andalso/2»]
-      decide
       """
     )
 
@@ -76,7 +71,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
           PrivilegeDepth.covers?(:basic, :deep) == false,
       proof: ~LEAN"""
       simp [«wider_deep_covers_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2». Erlang.erlang.«andalso/2»]
-      decide
       """
     )
 
@@ -86,7 +80,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
           PrivilegeDepth.covers?(:basic, :global) == false,
       proof: ~LEAN"""
       simp [«wider_global_covers_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2». Erlang.erlang.«andalso/2»]
-      decide
       """
     )
 
@@ -96,7 +89,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
           PrivilegeDepth.covers?(:local, :deep) == false,
       proof: ~LEAN"""
       simp [«wider_deep_covers_local:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2». Erlang.erlang.«andalso/2»]
-      decide
       """
     )
 
@@ -106,7 +98,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
           PrivilegeDepth.covers?(:local, :global) == false,
       proof: ~LEAN"""
       simp [«wider_global_covers_local:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2». Erlang.erlang.«andalso/2»]
-      decide
       """
     )
 
@@ -116,7 +107,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
           PrivilegeDepth.covers?(:deep, :global) == false,
       proof: ~LEAN"""
       simp [«wider_global_covers_deep:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2». Erlang.erlang.«andalso/2»]
-      decide
       """
     )
 
@@ -127,7 +117,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
           PrivilegeDepth.covers?(:global, :basic) == true,
       proof: ~LEAN"""
       simp [«transitive_global_deep_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2», Erlang.erlang.«andalso/2»]
-      decide
       """
     )
 
@@ -138,7 +127,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
           PrivilegeDepth.covers?(:global, :basic) == true,
       proof: ~LEAN"""
       simp [«transitive_global_local_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2», Erlang.erlang.«andalso/2»]
-      decide
       """
     )
 
@@ -149,7 +137,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
           PrivilegeDepth.covers?(:deep, :basic) == true,
       proof: ~LEAN"""
       simp [«transitive_deep_local_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2», Erlang.erlang.«andalso/2»]
-      decide
       """
     )
 
@@ -157,7 +144,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       ensures: PrivilegeDepth.implied_by(:basic) == [:basic],
       proof: ~LEAN"""
       simp [«implied_by_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2», Elixir.Enum.«map/2», Erlang.erlang.«>=/2», Erlang.erlang.«=<"/2», Erlang.erlang.«-/1», Erlang.erlang.«andalso/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -165,7 +151,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       ensures: PrivilegeDepth.implied_by(:local) == [:local, :basic],
       proof: ~LEAN"""
       simp [«implied_by_local:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2», Elixir.Enum.«map/2», Erlang.erlang.«>=/2», Erlang.erlang.«=<"/2», Erlang.erlang.«-/1», Erlang.erlang.«andalso/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -173,7 +158,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       ensures: PrivilegeDepth.implied_by(:deep) == [:deep, :local, :basic],
       proof: ~LEAN"""
       simp [«implied_by_deep:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2», Elixir.Enum.«map/2», Erlang.erlang.«>=/2», Erlang.erlang.«=<"/2», Erlang.erlang.«-/1», Erlang.erlang.«andalso/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -181,7 +165,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       ensures: PrivilegeDepth.implied_by(:global) == [:global, :deep, :local, :basic],
       proof: ~LEAN"""
       simp [«implied_by_global:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2», Elixir.Enum.«map/2», Erlang.erlang.«>=/2», Erlang.erlang.«=<"/2», Erlang.erlang.«-/1», Erlang.erlang.«andalso/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
   end
