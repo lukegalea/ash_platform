@@ -35,6 +35,8 @@ defmodule AshPlatform.MixProject do
   defp deps do
     [
       {:ash, "~> 3.34"},
+      {:lynx,
+       github: "josevalim/lynx", ref: "88f26c2cc842858e4eb74a0546c8af69e8e0e13d", only: :test},
       {:spark, "~> 2.0"},
       # Test resources drive the lifecycle with it; a host brings its own.
       {:ash_state_machine, "~> 0.2", only: [:dev, :test]},

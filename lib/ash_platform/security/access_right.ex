@@ -64,7 +64,9 @@ defmodule AshPlatform.Security.AccessRight do
   def verbs, do: @verbs
 
   @doc "The single bit for one verb."
-  def bit(verb) when is_map_key(@bits, verb), do: @bits[verb]
+  for {verb, bits} <- @bits do
+    def bit(unquote(verb)), do: unquote(bits)
+  end
 
   @doc """
   Packs verbs into a mask.
@@ -87,7 +89,7 @@ defmodule AshPlatform.Security.AccessRight do
   def from_mask(mask) when is_integer(mask) do
     @verbs
     |> Enum.filter(&granted?(mask, &1))
-    |> Enum.sort_by(&@bits[&1])
+    |> Enum.sort_by(&bit/1)
   end
 
   @doc """
@@ -99,7 +101,7 @@ defmodule AshPlatform.Security.AccessRight do
       false
   """
   def granted?(mask, verb) when is_integer(mask) and is_map_key(@bits, verb) do
-    Bitwise.band(mask, @bits[verb]) != 0
+    Bitwise.band(mask, bit(verb)) != 0
   end
 
   @doc """

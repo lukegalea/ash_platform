@@ -52,7 +52,7 @@ defmodule AshPlatform.Security.Types.PrivilegeDepth do
   """
   def covers?(granted, required)
       when is_map_key(@order, granted) and is_map_key(@order, required) do
-    @order[granted] >= @order[required]
+    rank(granted) >= rank(required)
   end
 
   @doc "Every depth that a grant at `depth` also satisfies, widest first."
@@ -64,5 +64,7 @@ defmodule AshPlatform.Security.Types.PrivilegeDepth do
   end
 
   @doc "Ranks, for sorting and comparison. Internal ordering only — not a wire format."
-  def rank(depth) when is_map_key(@order, depth), do: @order[depth]
+  for {depth, rank} <- @order do
+    def rank(unquote(depth)), do: unquote(rank)
+  end
 end
