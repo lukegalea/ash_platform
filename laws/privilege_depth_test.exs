@@ -23,13 +23,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
   laws "privilege depth" do
     cutoff_impls(Enumerable, except: [List])
 
-    # Sorting and comprehensions reach :lists' cycles, whose termination Lean cannot infer.
-    termination_suffix(&:lists.keymerge3_1/10, ~LEAN"partial_fixpoint", recur: true)
-    termination_suffix(&:lists.rkeymerge3_1/10, ~LEAN"partial_fixpoint", recur: true)
-    termination_suffix(&:lists.keysplit_1/8, ~LEAN"partial_fixpoint", recur: true)
-    termination_suffix(&:lists.keysplit_2/8, ~LEAN"partial_fixpoint", recur: true)
-    termination_suffix(&:lists.keymergel/4, ~LEAN"partial_fixpoint", recur: true)
-
     law(reflexive_basic,
       ensures: PrivilegeDepth.covers?(:basic, :basic) == true,
       proof: ~LEAN"""
