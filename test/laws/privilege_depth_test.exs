@@ -2,8 +2,10 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
   @moduledoc """
   What is proven: `AshPlatform.Security.Types.PrivilegeDepth` is a total order. Each depth
   covers itself; of every pair of distinct depths the wider one covers the other and the
-  narrower one does not; the three chains that matter are transitive; and `implied_by/1`
-  returns exactly the depths `covers?/2` admits, widest first.
+  narrower one does not; and the three chains that matter are transitive.
+
+  Not yet proven, and therefore not here: `implied_by/1`'s list. It folds through `Enum`,
+  which is the induction class the notes describe.
 
   The laws are concrete instances — one per depth, per pair, per chain — rather than
   quantifying over a term parameter. Lynx models terms, not Elixir types, so a quantified
@@ -19,15 +21,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
   alias AshPlatform.Security.Types.PrivilegeDepth
 
   laws "privilege depth" do
-    cutoff_impls(Enumerable, except: [List])
-
-    # Sorting reaches :lists' cycles, whose termination Lean cannot infer.
-    termination_suffix(&:lists.keymerge3_1/10, ~LEAN"partial_fixpoint", recur: true)
-    termination_suffix(&:lists.rkeymerge3_1/10, ~LEAN"partial_fixpoint", recur: true)
-    termination_suffix(&:lists.keysplit_1/8, ~LEAN"partial_fixpoint", recur: true)
-    termination_suffix(&:lists.keysplit_2/8, ~LEAN"partial_fixpoint", recur: true)
-    termination_suffix(&:lists.keymergel/4, ~LEAN"partial_fixpoint", recur: true)
-
     law(reflexive_basic,
       ensures: PrivilegeDepth.covers?(:basic, :basic) == true,
       proof: ~LEAN"""
@@ -173,34 +166,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       proof: ~LEAN"""
       simp [«transitive_deep_local_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
       decide
-      """
-    )
-
-    law(implied_by_basic,
-      ensures: PrivilegeDepth.implied_by(:basic) == [:basic],
-      proof: ~LEAN"""
-      simp [«implied_by_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2», Elixir.Enum.«map/2», Erlang.erlang.«>=/2», Erlang.erlang.«=<"/2», Erlang.erlang.«-/1», Erlang.erlang.«==/2»]
-      """
-    )
-
-    law(implied_by_local,
-      ensures: PrivilegeDepth.implied_by(:local) == [:local, :basic],
-      proof: ~LEAN"""
-      simp [«implied_by_local:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2», Elixir.Enum.«map/2», Erlang.erlang.«>=/2», Erlang.erlang.«=<"/2», Erlang.erlang.«-/1», Erlang.erlang.«==/2»]
-      """
-    )
-
-    law(implied_by_deep,
-      ensures: PrivilegeDepth.implied_by(:deep) == [:deep, :local, :basic],
-      proof: ~LEAN"""
-      simp [«implied_by_deep:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2», Elixir.Enum.«map/2», Erlang.erlang.«>=/2», Erlang.erlang.«=<"/2», Erlang.erlang.«-/1», Erlang.erlang.«==/2»]
-      """
-    )
-
-    law(implied_by_global,
-      ensures: PrivilegeDepth.implied_by(:global) == [:global, :deep, :local, :basic],
-      proof: ~LEAN"""
-      simp [«implied_by_global:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«implied_by/1», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2», Elixir.Enum.«map/2», Erlang.erlang.«>=/2», Erlang.erlang.«=<"/2», Erlang.erlang.«-/1», Erlang.erlang.«==/2»]
       """
     )
   end
