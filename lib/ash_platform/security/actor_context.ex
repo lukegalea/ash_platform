@@ -86,6 +86,12 @@ defmodule AshPlatform.Security.ActorContext do
   time a check runs, both are just "is the record's owning business unit in this set?":
   one `MapSet.member?/2`, or one `IN (...)` when pushed into SQL.
 
+  The arithmetic behind that shape lives in `AshPlatform.Security.Grants` as pure
+  functions: the fold that applies one role privilege (`apply/5`), and what two contexts
+  both allow (`intersect/2`, `both/2`, `reach?/1`, `shared_under/2`). No query, no
+  logger, no configuration — the part a policy check reads, and the part that can be
+  proven rather than sampled.
+
   ## Automation principals
 
   An automation principal has a context of its own, built by `build_automation/2` from
@@ -99,6 +105,7 @@ defmodule AshPlatform.Security.ActorContext do
   require Logger
 
   alias AshPlatform.Security.AccessRight
+  alias AshPlatform.Security.Grants
 
   @attach_key :__ash_platform_context__
 
@@ -474,42 +481,12 @@ defmodule AshPlatform.Security.ActorContext do
         business_unit_id: person.business_unit_id,
         team_ids: person.team_ids,
         principal_ids: person.principal_ids,
-        grants: intersect_grants(person.grants, automation.grants),
-        shared: shared_under(person.shared, automation.grants),
+        grants: Grants.intersect(person.grants, automation.grants),
+        shared: Grants.shared_under(person.shared, automation.grants),
         automation: name
       )
       |> Map.merge(carried)
     end
-  end
-
-  defp intersect_grants(a, b) do
-    for {key, ga} <- a,
-        gb = Map.get(b, key),
-        gb != nil,
-        grant = both(ga, gb),
-        reach?(grant),
-        into: %{},
-        do: {key, grant}
-  end
-
-  defp both(%Grant{global?: true}, other), do: other
-  defp both(other, %Grant{global?: true}), do: other
-
-  defp both(a, b) do
-    %Grant{
-      basic?: a.basic? and b.basic?,
-      business_unit_ids: MapSet.intersection(a.business_unit_ids, b.business_unit_ids)
-    }
-  end
-
-  defp reach?(%Grant{global?: global, basic?: basic, business_unit_ids: ids}),
-    do: global or basic or MapSet.size(ids) > 0
-
-  defp shared_under(shared, grants) do
-    for {key, ids} <- shared,
-        match?(%Grant{global?: true}, Map.get(grants, key)),
-        into: %{},
-        do: {key, ids}
   end
 
   # --- loading ----------------------------------------------------------------
@@ -621,36 +598,8 @@ defmodule AshPlatform.Security.ActorContext do
         not is_nil(role_privilege.privilege),
         reduce: %{} do
       acc ->
-        apply_grant(acc, role_privilege.privilege, role_privilege.depth, scope_bu, subtrees)
+        Grants.apply(acc, role_privilege.privilege, role_privilege.depth, scope_bu, subtrees)
     end
-  end
-
-  defp apply_grant(acc, privilege, depth, scope_bu, subtrees) do
-    key = {privilege.resource_name, privilege.access_right}
-    grant = Map.get(acc, key, %Grant{})
-
-    grant =
-      case depth do
-        :global ->
-          %{grant | global?: true}
-
-        :deep ->
-          ids = Map.get(subtrees, scope_bu, MapSet.new())
-          %{grant | business_unit_ids: MapSet.union(grant.business_unit_ids, ids)}
-
-        :local ->
-          if scope_bu,
-            do: %{grant | business_unit_ids: MapSet.put(grant.business_unit_ids, scope_bu)},
-            else: grant
-
-        :basic ->
-          %{grant | basic?: true}
-
-        _ ->
-          grant
-      end
-
-    Map.put(acc, key, grant)
   end
 
   defp load_subtrees(_mod, [], _tenant), do: %{}
