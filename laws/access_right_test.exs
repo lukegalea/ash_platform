@@ -40,5 +40,21 @@ defmodule AshPlatform.Laws.AccessRightTest do
       simp [«denied_delete:ensures/0», Elixir.AshPlatform.Security.AccessRight.«granted?/2», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«band/2», Erlang.erlang.«/=/2», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
       """
     )
+
+    law(monotone_pair,
+      ensures:
+        Bitwise.band(AccessRight.to_mask([:read]), AccessRight.to_mask([:read, :write])) ==
+          AccessRight.to_mask([:read]),
+      proof: ~LEAN"""
+      simp [«monotone_pair:ensures/0», Elixir.AshPlatform.Security.AccessRight.«to_mask/1», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«bor/2», Erlang.erlang.«band/2», Erlang.erlang.«==/2»]
+      """
+    )
+
+    law(commutative_pair,
+      ensures: AccessRight.to_mask([:read, :write]) == AccessRight.to_mask([:write, :read]),
+      proof: ~LEAN"""
+      simp [«commutative_pair:ensures/0», Elixir.AshPlatform.Security.AccessRight.«to_mask/1», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«bor/2», Erlang.erlang.«==/2»]
+      """
+    )
   end
 end

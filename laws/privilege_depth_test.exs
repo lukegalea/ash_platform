@@ -21,6 +21,8 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
   alias AshPlatform.Security.Types.PrivilegeDepth
 
   laws "privilege depth" do
+    cutoff_impls(Enumerable, except: [List])
+
     law(reflexive_basic,
       ensures: PrivilegeDepth.covers?(:basic, :basic) == true,
       proof: ~LEAN"""
