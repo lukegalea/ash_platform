@@ -30,7 +30,6 @@ defmodule AshPlatform.Laws.AccessRightTest do
       ensures: AccessRight.bit(:write) == 2,
       proof: ~LEAN"""
       simp [«bit_write:ensures/0», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -38,7 +37,6 @@ defmodule AshPlatform.Laws.AccessRightTest do
       ensures: AccessRight.granted?(3, :read) == true,
       proof: ~LEAN"""
       simp [«granted_read:ensures/0», Elixir.AshPlatform.Security.AccessRight.«granted?/2», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«band/2», Erlang.erlang.«/=/2», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -46,7 +44,6 @@ defmodule AshPlatform.Laws.AccessRightTest do
       ensures: AccessRight.granted?(3, :delete) == false,
       proof: ~LEAN"""
       simp [«denied_delete:ensures/0», Elixir.AshPlatform.Security.AccessRight.«granted?/2», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«band/2», Erlang.erlang.«/=/2», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
-      decide
       """
     )
 
@@ -54,7 +51,6 @@ defmodule AshPlatform.Laws.AccessRightTest do
       ensures: AccessRight.all_mask() == 852_023,
       proof: ~LEAN"""
       simp [«all_mask_packs_every_verb:ensures/0», Elixir.AshPlatform.Security.AccessRight.«all_mask/0», Elixir.AshPlatform.Security.AccessRight.«to_mask/1», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«bor/2», Erlang.erlang.«==/2», Erlang.erlang.«band/2»]
-      decide
       """
     )
 
@@ -64,7 +60,6 @@ defmodule AshPlatform.Laws.AccessRightTest do
           [:read, :write],
       proof: ~LEAN"""
       simp [«round_trip_pair:ensures/0», Elixir.AshPlatform.Security.AccessRight.«to_mask/1», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«bor/2», Erlang.erlang.«==/2», Erlang.erlang.«band/2», Elixir.AshPlatform.Security.AccessRight.«from_mask/1», Elixir.AshPlatform.Security.AccessRight.«granted?/2», Elixir.Enum.«filter/2», Elixir.Enum.«sort_by/2», Elixir.Enum.«reduce/3»]
-      decide
       """
     )
 
@@ -74,7 +69,6 @@ defmodule AshPlatform.Laws.AccessRightTest do
           AccessRight.to_mask([:read]),
       proof: ~LEAN"""
       simp [«monotone_pair:ensures/0», Elixir.AshPlatform.Security.AccessRight.«to_mask/1», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«bor/2», Erlang.erlang.«==/2», Erlang.erlang.«band/2»]
-      decide
       """
     )
 
@@ -82,7 +76,6 @@ defmodule AshPlatform.Laws.AccessRightTest do
       ensures: AccessRight.to_mask([:read, :write]) == AccessRight.to_mask([:write, :read]),
       proof: ~LEAN"""
       simp [«commutative_pair:ensures/0», Elixir.AshPlatform.Security.AccessRight.«to_mask/1», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«bor/2», Erlang.erlang.«==/2», Erlang.erlang.«band/2»]
-      decide
       """
     )
   end
