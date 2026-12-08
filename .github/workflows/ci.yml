@@ -39,3 +39,40 @@ jobs:
       - run: mix test
       - name: The package depends on no restricted-licence package
         run: "! grep -E '\"(ash_judgments|ash_planning)\"' mix.lock"
+
+  # Non-blocking until the laws are a routine part of changing this package: a Lean or
+  # lab dependency bump can break a proof without changing behaviour, and a required job
+  # would block ordinary work on a re-proof. Promoting it is its own change, and it
+  # removes `continue-on-error` from this job.
+  laws:
+    name: laws (non-blocking)
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    env:
+      MIX_ENV: laws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.18"
+          otp-version: "27"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+            ~/.elan
+            deps/lynx/Lean/.lake
+          key: laws-${{ runner.os }}-${{ hashFiles('mix.lock') }}
+          restore-keys: laws-${{ runner.os }}-
+      # lean-action wants a Lake package at the repository root; this package's Lean
+      # project is Lynx's, under deps, and it does not exist until `mix deps.get` has
+      # run. The installer plus `lean-toolchain` at the root is the fallback the
+      # toolchain notes name, and it is what this job uses.
+      - name: Install elan
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: mix deps.get
+      - run: mix deps.compile
+      - run: mix test test/laws --only laws
