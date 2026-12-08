@@ -75,4 +75,4 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: mix deps.get
       - run: mix deps.compile
-      - run: mix test test/laws --only laws
+      - run: mix test laws --only laws
