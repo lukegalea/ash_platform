@@ -31,6 +31,9 @@ if Code.ensure_loaded?(Lynx.Case) do
     laws "privilege depth" do
       cutoff_impls(Enumerable, except: [List])
 
+      # Sorting reaches :lists' merge cycle, whose termination Lean cannot infer.
+      termination_suffix(&:lists.keymerge3_1/10, ~LEAN"partial_fixpoint", recur: true)
+
       law(reflexive(depth),
         requires: depth?(depth),
         ensures: PrivilegeDepth.covers?(depth, depth) == true,

@@ -28,6 +28,9 @@ if Code.ensure_loaded?(Lynx.Case) do
       # literal lists, so every implementation but List is unreachable by construction.
       cutoff_impls(Enumerable, except: [List])
 
+      # Sorting reaches :lists' merge cycle, whose termination Lean cannot infer.
+      termination_suffix(&:lists.keymerge3_1/10, ~LEAN"partial_fixpoint", recur: true)
+
       law(round_trip(verbs),
         requires: valid?(verbs),
         ensures:

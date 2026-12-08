@@ -42,6 +42,10 @@ defmodule AshPlatform.Security.Types.PrivilegeDepth do
 
   @order %{basic: 0, local: 1, deep: 2, global: 3}
 
+  # The same table as an ordered list, so the folds below walk a list: a map is an
+  # Enumerable implementation a proof would have to model, and nothing else needs one.
+  @depths Enum.sort_by(@order, fn {_depth, rank} -> rank end)
+
   @doc """
   Compares two depths. Useful for "does this grant already cover that one?".
 
@@ -57,10 +61,12 @@ defmodule AshPlatform.Security.Types.PrivilegeDepth do
 
   @doc "Every depth that a grant at `depth` also satisfies, widest first."
   def implied_by(depth) when is_map_key(@order, depth) do
-    @order
-    |> Enum.filter(fn {_name, rank} -> rank <= @order[depth] end)
-    |> Enum.sort_by(fn {_name, rank} -> -rank end)
-    |> Enum.map(fn {name, _rank} -> name end)
+    widest = rank(depth)
+
+    @depths
+    |> Enum.filter(fn {_depth, other} -> other <= widest end)
+    |> Enum.sort_by(fn {_depth, other} -> -other end)
+    |> Enum.map(fn {depth, _other} -> depth end)
   end
 
   @doc "Ranks, for sorting and comparison. Internal ordering only — not a wire format."
