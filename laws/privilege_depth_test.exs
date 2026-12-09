@@ -1,16 +1,14 @@
 defmodule AshPlatform.Laws.PrivilegeDepthTest do
   @moduledoc """
-  What is proven: `AshPlatform.Security.Types.PrivilegeDepth` is a total order. Each depth
-  covers itself; of every pair of distinct depths the wider one covers the other and the
-  narrower one does not; and the three chains that matter are transitive.
+  What is proven: `AshPlatform.Security.Types.PrivilegeDepth.covers?/2` on its whole domain.
+  All sixteen pairs of the four depths: each depth covers itself, and of every distinct pair
+  the wider covers the narrower while the narrower does not cover the wider. On a domain this
+  small that is the same fact an exhaustive table test checks; the kernel is what checks it
+  here.
 
-  Not yet proven, and therefore not here: `implied_by/1`'s list. It folds through `Enum`,
-  which is the induction class the notes describe.
-
-  The laws are concrete instances — one per depth, per pair, per chain — rather than
-  quantifying over a term parameter. Lynx models terms, not Elixir types, so a quantified
-  `requires:` guard compares a symbolic atom against the depth list and no tactic can
-  invert it.
+  Not proven, and therefore not claimed: transitivity as a quantified statement, and
+  `implied_by/1`. A law parameter is a `Lynx.Term`, so a `requires:` guard over a symbolic
+  depth cannot be inverted; these laws are concrete instances instead.
 
   What is only measured: nothing in this group. Nothing here reads the store.
   """
@@ -143,30 +141,6 @@ defmodule AshPlatform.Laws.PrivilegeDepthTest do
       ensures: PrivilegeDepth.covers?(:deep, :global) == false,
       proof: ~LEAN"""
       simp [«covers_deep_does_not_cover_global:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
-      decide
-      """
-    )
-
-    law(transitive_global_deep_basic,
-      ensures: PrivilegeDepth.covers?(:global, :basic) == true,
-      proof: ~LEAN"""
-      simp [«transitive_global_deep_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
-      decide
-      """
-    )
-
-    law(transitive_global_local_basic,
-      ensures: PrivilegeDepth.covers?(:global, :basic) == true,
-      proof: ~LEAN"""
-      simp [«transitive_global_local_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
-      decide
-      """
-    )
-
-    law(transitive_deep_local_basic,
-      ensures: PrivilegeDepth.covers?(:deep, :basic) == true,
-      proof: ~LEAN"""
-      simp [«transitive_deep_local_basic:ensures/0», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«covers?/2», Elixir.AshPlatform.Security.Types.PrivilegeDepth.«rank/1», Erlang.erlang.«>=/2», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
       decide
       """
     )
