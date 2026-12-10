@@ -63,10 +63,69 @@ does not work, because Elixir compiles the `if` body and a `:test` build then fa
   broken proof.
 - Reflexivity closes with `simp` alone; a comparison between *distinct* values needs
   `simp` then `decide`.
+- `decide` is a sound oracle: give it a provable statement over a finite enumeration and
+  it closes it; give it a *false* statement and it reports the proposition false. When
+  `decide` says a table law is false, the statement is wrong — check the statement, not
+  the tactic.
+- **Simp's discrimination trees match terms, not arithmetic.** A lemma stated with
+  `(n + 1)` never fires on a numeral `3` — unfold the definition instead
+  (`simp only [List.take, List.drop]` unrolls both). Guard compositions loop:
+  `take_append` without `append_nil`, and `hofBits` in the forward direction where the
+  stage needs `← hofBits`. A `simp` that reports "maximum number of steps exceeded" at
+  any budget is looping, not slow: find the pair, split into staged `simp only` runs.
 - Unbounded call depth (recursion, `Enum` folds, sends) makes the runner state the law as
   `∃ bound, ∀ depth, …`; `lynx_check` rejects that shape (upstream josevalim/lynx#53). The
   induction principle `«f/n».induct` and `partial_fixpoint`'s `fixpoint_induct` are the
   tools — see `examples/reverse.exs` and `examples/sum.exs`.
+- **A law whose code calls function values (closures — `Enum.map_join`, `Enum.map` with a
+  fn) must consume the depth binder.** The generated `@[simp]` dispatcher lemmas in the
+  dump (`Erlang/program.lean`, e.g. `«Elixir.Enum:-map_join/3-fun-0-/1».pure`) have the
+  form `(Dispatcher.ofTable table (depth + 1)).pure … = …`; against a *bare* depth
+  variable they never match, and every dispatcher bind in the goal stays stuck. Open the
+  proof with a bound of one and case the depth once:
+  `exact ⟨1, fun depth hdepth => by cases depth with | zero => omega | succ k => …` — the
+  zero case is `omega` on `hdepth`, and the whole tactic block runs at `k + 1`, which the
+  lemmas match. Pure entries (`FunEntry.pure` — a fn that calls no other fn) reduce at
+  *any* depth through `Lynx.Dispatcher.pure_pure`; only `apply`/`effectful` entries need
+  the successor shape. The entry facts themselves (`find table "Mod" "name" arity =
+  some …`) are pre-proved in the dump as `«Mod:name/arity».entry` — never discharge them
+  with a `by simp` inside a simp argument: those run before unification makes the terms
+  concrete.
+- **Close impossible equalities with concrete postlude lemmas, not discharges.** A guard
+  like `if { data := List.drop k (pack bits) } = ByteArray.empty then 0 else …` dies by
+  proving, once, `¬(drop k (pack bits) = empty)` for *this proof's exact packed term*
+  (see `hguard4/6/8/10` in the UUID postlude). The generic version needs a side condition
+  whose `by simp` proof cannot see the concrete term; the concrete version fires by
+  pattern match alone.
+- `Fin n` enumeration plus `decide` proves any table of up to a few hundred concrete
+  rows, including tables of `Except Term` results — given a `DecidableEq Term`, which the
+  postlude below builds.
+
+## Postludes
+
+`postlude "dir"` (in the laws group) loads every Lean module in `laws/<dir>/` after the
+translated definitions and imports it into every law proof. This is the **only** way to
+ship an `instance` (e.g. `DecidableEq Term`) or a context-free lemma a proof needs: a
+tactic block cannot declare them. Rules the hard way:
+
+- Postlude diagnostics are **fatal** — a warning-free file or the run fails. Wrap any
+  possibly-redundant tactic in `first | … | skip`.
+- Build instances from Lynx's own predicates: `DecidableEq Term` from
+  `Term.identical` + `Term.eq_of_identical` + reflexivity lemmas (`identical_self` and
+  friends, proven by structural recursion). With it, `decide` closes `Fin 256`
+  enumerations of `Except Term` equalities — the decode-table proofs.
+- The bit-layer toolkit that closed the UUID slices: `integerBits v (w1+w2) false =
+  integerBits (v >>> w2) w1 false ++ integerBits v w2 false` (via `List.range_append`,
+  `List.map_congr_left`, `Int.shiftRight_add`), and
+  `decodeInteger (integerBits v w false) = v` for `v < 2^w` (induction on `w` with a
+  snoc decomposition `integerBits v (w+1) = integerBits (v >>> 1) w ++ [v % 2 == 1]`,
+  `List.foldl_append`, `Int.natCast_emod` for the casted last bit). `Nat.shiftRight_add`
+  does not fire here — the terms are `Int` casts.
+- Postlude modules may `public import` the group's translated modules, so a lemma may
+  speak about the proof's exact terms (the `hguard` lemmas).
+- After editing a postlude, rerun the mix law once before any tooling touches the dump:
+  the `.olean` must be newer than the source, or Lean's server rebuilds — and clobbers —
+  it.
 
 ## Making code translatable
 
@@ -85,6 +144,38 @@ does not work, because Elixir compiles the `if` body and a `:test` build then fa
 - Seams that make code translatable are behaviour-preserving refactors and land **before**
   the law, as their own change.
 
+## The proof loop, tooling
+
+- **Get a language server before grinding goals.** `lean-lsp-mcp` (via `uvx`, with elan
+  on its PATH) turns a 60–85 s mix run into a ~3 s tactic experiment. Setup facts that
+  cost a session to learn:
+  - `LEAN_PROJECT_PATH` must contain `lean-toolchain` **and** a lakefile. A mix repo has
+    only the first: drop a minimal `lakefile.toml` at the repo root and git-ignore it
+    locally (`.git/info/exclude`), never commit it.
+  - `lake serve` **drops** an inherited `LEAN_PATH` (`lake env` appends it — different
+    code path). Wrap `lake` with a script that exports the search paths, or the server
+    elaborates against nothing.
+  - Lynx deletes and recreates the dump directory on every run, which breaks file
+    watchers: the server keeps elaborating a stale in-memory buffer and reports goals
+    that no longer exist. After every mix run, copy the fresh dump to a **new filename**
+    (`_laws-t<n>.lean`) and work there. Never point Lean tooling at the dump's `.lean`
+    sources — the server rebuilds and destroys the generated `.olean`s; mirror oleans to
+    a source-free directory if tooling needs imports.
+  - `lean_multi_attempt` runs snippets in scratch documents that do **not** have the
+    proof's local `have`s — useless mid-proof. The reliable loop is: edit the tactic line
+    in the working copy, then `lean_goal` at that line.
+  - `lean_run_code` is the fastest loop for **context-free** postlude lemmas (imports +
+    the theorem; ~3 s per iteration). Develop there, land in the postlude, rerun the law
+    once to rebuild the `.olean`.
+- Development order that worked: read the residual goal with the residual-printing trick
+  (replace a hook tactic with `omega` and read the printed goal), identify each layer's
+  exact term shapes, prove the layer lemmas context-free in the LSP, land them, then
+  drive the in-mix proof. The residual is huge but repetitive — the `integerBits`/`pack`
+  assembly (the "ASM") repeats verbatim in every subterm.
+- A `decide` over `Fin n` evaluates `i.val / k` numerically per instance — table
+  statements must be stated in the exact Nat form the table rows produce, or `decide`
+  reports the proposition *false* (a sound oracle, a confusing error).
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
@@ -93,3 +184,6 @@ does not work, because Elixir compiles the `if` body and a `:test` build then fa
 - [ ] the group's `cutoff_impls` / `termination_suffix` are justified by the inputs
 - [ ] `MIX_ENV=laws mix test laws --only laws` green with `LYNX_CACHE=0`
 - [ ] no law narrowed, no `trust: :native` in a committed law
+- [ ] a proof that consumes a depth binder opens with `⟨1, fun depth hdepth => by cases
+      depth …` — not `fun _ _`, which strands every dispatcher call
+- [ ] postlude files are warning-free (diagnostics fail the run)
