@@ -6,3 +6,9 @@
 erl_crash.dump
 *.ez
 ash_platform-*.tar
+
+# Local development environment and agent tooling
+/.devenv*
+/devenv.local.nix
+/.direnv/
+/.expert/
