@@ -1,0 +1,5 @@
+# oh-my-pi: load the Elixir/Ash workbench from ~/omp-elixir-workbench (clone it there, or
+#   omp plugin marketplace add lukegalea/omp-elixir-workbench). Entries that do not resolve
+# are skipped.
+extensions:
+  - ~/omp-elixir-workbench

@@ -1,0 +1,6 @@
+# serena (started by the elixir-workbench plugin): Elixir only, through Expert.
+project_name: "ash_platform"
+language_servers: ["elixir"]
+encoding: "utf-8"
+ignore_all_files_in_gitignore: true
+read_only: false

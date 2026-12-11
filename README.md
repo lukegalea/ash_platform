@@ -123,6 +123,18 @@ end
 syncs the privilege catalogue and brings each tenant's standing grants up to date, through
 three callbacks the host writes.
 
+## Developing
+
+`devenv.nix` gives the BEAM CI tests on (OTP 27, Elixir 1.18) with mix and hex state kept
+inside the project: `devenv shell -- mix test`, or `direnv allow` once to load it in every
+terminal. `.tool-versions` names the same versions for mise or asdf.
+
+Agent tooling comes from the [elixir-workbench](https://github.com/lukegalea/omp-elixir-workbench)
+plugin, which runs the Expert language server and serena inside that environment.
+Claude Code offers to install it when you trust the folder (`.claude/settings.json`). omp
+loads it from `~/omp-elixir-workbench` (`.omp/config.yml`, `.omp/lsp.json`).
+`~/omp-elixir-workbench/plugins/elixir-workbench/bin/ex-doctor` says which tools are up.
+
 ## Dependencies
 
 The package depends on `ash` and `spark`. The base names extensions from other packages
