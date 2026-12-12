@@ -176,6 +176,50 @@ tactic block cannot declare them. Rules the hard way:
   statements must be stated in the exact Nat form the table rows produce, or `decide`
   reports the proposition *false* (a sound oracle, a confusing error).
 
+## Term shapes and matching (each of these cost a proof)
+
+- **Int literals vs Nat casts.** A lemma stated with `(width := ^w)` (a `Nat.cast`)
+  never matches a goal term carrying the `Int` literal (`Lynx.Term.integer 32`), even
+  though `rfl` proves them equal. Normalize once, before the lemma stage:
+  `rw [show Lynx.Term.integer 32 = Lynx.Term.integer ((32 : Nat)) from rfl]`. The same
+  applies to `(31 : Int) = Int.ofNat 31` when a `match` needs the `ofNat` view to iota.
+- **A guarded stage with an unknown name is silently dead.**
+  `first | simp only [SomeName] | skip` swallows the *elaboration* error too: a wrong or
+  missing lemma name (`Lynx.Except.bindReturned` and `Lynx.Except.bind` do not exist)
+  makes the whole stage a no-op, not a failure. `#check` every name once in the LSP
+  before guarding, and prefer plain `simp` (no arguments) where the need is generic.
+- **Plain `simp` inlines `do let x ← Except.ok v`.** That is the reliable bind pass;
+  named bind lemmas are not needed and mostly do not exist.
+- **`dsimp only [Def]` is delta + iota.** It unfolds one definition and reduces the
+  `match` that unfold exposes (a stuck match on `ofBits []` or on a constructor pair),
+  where `simp only [Def]` may leave the match unreduced and `rw` cannot see the arm.
+- **Function equalities dodge `Fin` proof-term matching.** A lemma stated with
+  `⟨bits.length % 8, …⟩` will not `rw` against a goal's `⟨0, ⋯⟩`. Prove instead
+  `f (pack []) = fun _ => …` (`funext`, a `have : ({data := #[]} : ByteArray).size = 0 :=
+  by decide`, then `simp [f, pack, hsz]`), `rw` that, and `dsimp` the beta-redex. No
+  `Fin` appears in the pattern.
+- **`decide` needs a closed term and a `DecidableEq`.** It closes
+  `bitSize (pack []) ⟨0, by decide⟩ = 0` and `1 <<< 31 = 2147483648`; it cannot close
+  `Term`/`Except` equalities (no instance) — use `rfl` for definitional matches and the
+  stated bridges (`Lynx.Term.equal_iff`, `equal_eq_decide`, `compare_self`) otherwise.
+- **Take-all is `List.take_of_length_le`, not `List.take_length`** (the latter is
+  length-of-take, `min n l.length`). `rw [List.take_of_length_le (by simp
+  [integerBits_length])]`.
+- **A symbolic `Int` law inverts through `cases`, not through canonical.** `cases part
+  with | integer n => …` opens the range with `n : Int`; discharge `requires` with
+  `by_cases h1 : -2^31 ≤ n` / `h2 : n ≤ 2^31 - 1`, `rw [if_pos h1, if_neg h2] at
+  requires`, `split at requires <;> simp at requires`; the other constructors close with
+  `simp [«law:requires/1», Erlang.erlang.«is_integer/1», …] at requires`.
+- **Decoding a symbolic `Int` needs the `Nat` cast:** `rw [show (n + 2^31) =
+  ↑((n + 2^31).toNat) from (Int.toNat_of_nonneg hnn).symm, decodeInteger_integerBits]`
+  (the lemma is `Nat`-valued), then close with `omega` on the modular identity.
+- **A dump with no theorem is a snippet-parse failure, not a tactic failure.** Lean
+  reports `expected '⟩'` at a misleading position when an edit left an unbalanced `)` or
+  a bullet outside the chain; `wc -l` the dump's `_laws.lean` first.
+- **Big concrete cascades want `set_option maxRecDepth 10000 in simp [...]`**, and a
+  cyclic simp set (`ByteArray.empty` together with the size lemmas) loops: keep
+  `ByteArray.empty` out and prove a `have : (…).size = 0 := by decide` instead.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
