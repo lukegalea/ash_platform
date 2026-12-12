@@ -49,6 +49,14 @@ does not work, because Elixir compiles the `if` body and a `:test` build then fa
   (queries, SQL, time, anything behind a socket). Laws whose callee is a query are not laws.
 - **`reaches:` holds in Lynx's model of Erlang/OTP**, not necessarily in real OTP. Say so
   when a law depends on it.
+- **Keep law literals under 32 bytes when the value does not matter.** Lynx pools string,
+  binary, list and tuple literals of 32 bytes or more into `lynx_literal_<md5>` definitions;
+  `simp` will not unfold one unless you name it, so a `match` on it stays stuck. A one-byte
+  `"x"` stays inline as a constructor, and the match reduces.
+- **A symbolic binary parameter hits the callee's `is_binary` guard as a stuck `match`.**
+  `cases` applies to a term in the goal, not to a `match` inside the translated `do`-block;
+  `split` on that match produces the impossible branch, whose witness is only the pooled
+  literal's name. Either make the id concrete, or shape `requires:` so the split can use it.
 - **Never weaken a law to make a proof pass.** If it will not close, report it with the goal
   state and ask; the law text is approved before the proof is written.
 
@@ -143,6 +151,24 @@ tactic block cannot declare them. Rules the hard way:
   calls makes the proof fail, not pass.
 - Seams that make code translatable are behaviour-preserving refactors and land **before**
   the law, as their own change.
+- **Keep maps out of the proof path.** A `%{...}` pattern translates the field access to
+  `Lynx.Term.getMapKeys` — a `List.find?` over `(Term × Term)` entries with
+  `decide (compareExact …)` that stays open because term comparison carries fuel. Pass the
+  fields as separate arguments to the pure function the law calls; let the map live in the
+  DSL-reading half.
+- **A comprehension is a dispatched fold.** `for` with a filter generator translates to
+  `Enum.reduce/3` over a term-level function value plus `Lynx.Dispatcher.ofTable … depth`,
+  so the goal needs a fuel bound. Write the walk as a self-recursive function over the list
+  and the proof gets the function's own induction principle instead.
+- **A worked cutoff rung list for error paths** (`uuid_v8.ex`-shaped code): the `raise
+  ArgumentError … inspect(…)` sites need `cutoff &Elixir.Kernel.inspect/1`,
+  `cutoff &Elixir.Kernel.inspect/2`, `cutoff Elixir.String.Chars`, and
+  `cutoff Elixir.ArgumentError` (the raise builds its exception through `Kernel.struct!/2`,
+  a cycle `ArgumentError → Kernel → ArgumentError`); `Enum`'s fast-path clauses for a
+  `%Range{}` then need `cutoff Elixir.Range`. Each is unreachable for a well-formed input,
+  and the moduledoc should say so.
+- **Every new `laws/*.exs` carries its SPDX header at creation.** The REUSE job fails the
+  whole run for one unlicensed file; the header is two comment lines.
 
 ## The proof loop, tooling
 
@@ -228,6 +254,9 @@ tactic block cannot declare them. Rules the hard way:
 - [ ] the group's `cutoff_impls` / `termination_suffix` are justified by the inputs
 - [ ] `MIX_ENV=laws mix test laws --only laws` green with `LYNX_CACHE=0`
 - [ ] no law narrowed, no `trust: :native` in a committed law
+- [ ] no map passed into, or destructured by, the function the law calls
+- [ ] no law literal at or over 32 bytes unless its `lynx_literal_*` name is in the proof
+- [ ] every new `laws/*.exs` has the SPDX header
 - [ ] a proof that consumes a depth binder opens with `⟨1, fun depth hdepth => by cases
       depth …` — not `fun _ _`, which strands every dispatcher call
 - [ ] postlude files are warning-free (diagnostics fail the run)
