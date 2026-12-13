@@ -298,6 +298,53 @@ After the fields are extracted, a payload built from `<<a::20, b::12, c::62>>` i
 - a leftover `56 + ↑↑6` is `have hf : ((6 : Fin 8) : Nat) = 6 := rfl` plus `Int.natCast_add`;
   `matchInteger_big 0 62 0` reads a zero tail; literal Int arithmetic is `decide`.
 
+## When the kernel, not the tactics, is the wall
+
+A proof can elaborate and still fail at the kernel, or pass Lean's kernel and fail an
+independent one. What each symptom meant here:
+
+- **`(kernel) deep recursion detected`**, minutes after the last tactic ran. Two causes:
+  - a `generalize hN : (big expression) = N` in the proof body: the kernel beta-reduces the
+    `fun N => ...` application and substitutes the explicit expression back into every
+    `rw` and `simp` step, so it reasons about the expression, not about a variable. Fix:
+    make `N` a theorem parameter (`theorem split_gen (m N : Nat) (facts about N) : ...`) and
+    keep the thin wrapper that supplies the expression separate;
+  - a proof body of several dozen sequential steps in one theorem. Fix: move independent
+    facts into postlude lemmas.
+  To find which step, put `sorry` after a prefix and delete the rest of the case: a clean
+  prefix reports `unexpected axiom: sorryAx` in seconds, a bad one the kernel error in
+  minutes.
+- **A postlude** (`postlude "dir"`, a directory of Lean modules loaded after the translated
+  ones) holds lemmas about the translated functions. Names live in the translated module's
+  namespace (`Elixir.AshStrangler.UuidV8.lemma`), so the law refers to them in full. Every
+  `.lean` file in the directory is loaded for the group, so give each group its own directory
+  and keep a heavy lemma out of the directory another group loads: a group's export, and so
+  its independent check, contains every postlude declaration.
+- **`con-leche`/`con-ron`: `fuel exhausted: whnfCore`** while Lean's kernel, `lean4lean` and
+  `nanoda` accept. Upstream documents this as a bound on those two checkers, not a rejection.
+  `lean4lean` printing a declaration with a time in seconds (`took 12156`) points at the
+  heavy one. `lake check --paranoid` exits non-zero on such a group; say so in the moduledoc
+  rather than hiding it.
+- **`decide` and `rfl` on translated data** are kernel computations: prefer the library
+  lemma (`matchEnd_bits`, `List.eq_nil_of_length_eq_zero (by simp)`, `Nat` casts by `simp`).
+- **`omega` over the big constants of a packed layout** (`2^100 + a * 2^80 + ...`) needs the
+  fields as bounded variables: state a general lemma over `a b : Nat` with `a < 2^20`,
+  `b < 2^12`, `simp only [Nat.shiftRight_eq_div_pow, Nat.reducePow]`, then `omega`; with
+  `m / 4096` and `m % 4096` left in, `omega` reports counterexamples that are not real.
+
+Three recurring shapes:
+
+- **An `is_binary/1` guard** compiles to an alias match `v@h:(bitstring bytes 0 valid)`. Prove
+  `∃ bytes valid, ofBits (integerBits N 128 false) = bitstring bytes 0 valid` once
+  (`unfold ofBits; congr 1; exact Fin.ext hl`), `rw` it, reduce the bind, `rw` it back so the
+  later `matchInteger` lemmas still see `ofBits`.
+- **One theorem per extraction step**: `matchInteger_big N 16 112` stated with the literals
+  `128`/`16` as its own small theorem, then `rw [step N]`. Stating the `128 = 16 + 112`
+  defeq inside a large goal is what the kernel pays for.
+- **A seam moves the translation**: a law that names `«split/1»` in its `simp` set stops
+  unfolding when `decode/4` calls a new function. After any seam, rerun every law that
+  reaches the function with `LYNX_CACHE=0`, and add the new names to its set.
+
 ## Term shapes and matching (each of these cost a proof)
 
 - **Int literals vs Nat casts.** A lemma stated with `(width := ^w)` (a `Nat.cast`)
