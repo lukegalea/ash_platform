@@ -33,6 +33,11 @@ does not work, because Elixir compiles the `if` body and a `:test` build then fa
 2. **Search Lean's libraries before writing a lemma.** Core, `Std` and Batteries (List
    permutation, set correctness, scan/fold equivalence) already prove most list algebra.
    Writing a 200-line proof of something Batteries has is the commonest waste.
+4. **Check a lemma is public before calling it missing.** `Lynx.Term.Bitstring.pack_toBits`
+is `@[simp] public` (`Bitstring.lean:119`); a loop that survives it is the
+pattern/construction interaction, not an unexported lemma. Read the module's
+`public theorem` lines before asking upstream for anything.
+
 3. **Only the *statements* transfer from other projects** (Cedar, Aeneas, anneal, h5i,
    vero). A proof about someone else's parser says nothing about ours — Lynx already models
    our stdlib, and a proof is about *this* code at *this* commit.
@@ -170,6 +175,16 @@ tactic block cannot declare them. Rules the hard way:
 - **Every new `laws/*.exs` carries its SPDX header at creation.** The REUSE job fails the
   whole run for one unlicensed file; the header is two comment lines.
 
+### A rescue is not translatable; seam it off
+
+`Base.decode16/2` is `decode16!/2` inside a `rescue`, and modelling a rescue needs the
+exception struct (`ArgumentError`) and the `Kernel.struct!/2` it is built through -
+both cycle with `Inspect` and have to be cut. With them cut the rescue's match is
+opaque, so nothing after it can be decided and no law about the value can close.
+Replace the call with the direct loop: the same digits, the same accepted cases, the
+same `:error` - worked example: `UuidV8`'s `bytes/1` using `decode_hex/1` where
+`strip_hyphens/1` already documents the same move for `String.replace/3`.
+
 ## The proof loop, tooling
 
 - **Get a language server before grinding goals.** `lean-lsp-mcp` (via `uvx`, with elan
@@ -201,6 +216,17 @@ tactic block cannot declare them. Rules the hard way:
 - A `decide` over `Fin n` evaluates `i.val / k` numerically per instance — table
   statements must be stated in the exact Nat form the table rows produce, or `decide`
   reports the proposition *false* (a sound oracle, a confusing error).
+
+### Stage reductions so no recursive function unfolds on a symbolic argument
+
+A recursive def's equation exposes the recursive call inside the pattern match; if the
+argument is still symbolic (`ofBits (… drop 8)`, `strip_hyphens (rest)`), `simp`
+unfolds forever - `maximum recursion depth has been reached` is the symptom of a loop,
+not of a deep but finite computation. Unfold the non-recursive surface first (law,
+arms, decode, split, bytes), reduce the argument to a constructor, then unfold the
+recursion. `simp only` does not unfold Lynx's `do`-block defs (`made no progress`);
+plain `simp` with the names does. When a loop survives every public lemma, the next
+move is a postlude lemma for one step or a simp trace - not more lemmas piled on.
 
 ## Term shapes and matching (each of these cost a proof)
 
@@ -260,3 +286,5 @@ tactic block cannot declare them. Rules the hard way:
 - [ ] a proof that consumes a depth binder opens with `⟨1, fun depth hdepth => by cases
       depth …` — not `fun _ _`, which strands every dispatcher call
 - [ ] postlude files are warning-free (diagnostics fail the run)
+- [ ] no `rescue`-based stdlib call on the law's path (seamed off, as `strip_hyphens` is)
+- [ ] each recursive def is unfolded only after its argument is a constructor
