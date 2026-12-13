@@ -14,6 +14,10 @@
   compile time.
 - A field that only some readers may see goes in `secured_fields:` and must be
   `sensitive? true`, so the audit log does not keep its value.
+- Name the host's `AshPlatform.Security.TenantReferences` module on the base
+  (`tenant_references:`). A validation that looks at a row the caller named asks
+  `AshPlatform.Changes.OwnTenantReferences.refers_within_tenant?/3` first, so its message
+  does not answer for another tenant's row.
 - A system actor comes from the host's catalogue (`MyApp.SystemActor.oban()`), never a
   bare atom or map. An `unprivileged` name is an attribution label with no authority.
 - Work done for someone else is attributed with `AshPlatform.Attribution.acting_as/2`;
