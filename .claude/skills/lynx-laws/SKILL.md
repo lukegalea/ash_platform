@@ -281,6 +281,23 @@ A law-path helper that builds one integer and emits a single `<<n::size>>` beats
 binary accumulator: fewer BIFs, and the `integerBits`/`ofBits` shape the packer's own law
 already proves.
 
+### Reading a payload out of a built binary
+
+After the fields are extracted, a payload built from `<<a::20, b::12, c::62>>` is
+`ofBits (A ++ (B ++ C))`. What closed the read, in order:
+
+- rewrite the *argument* of a pad-check `match` (`have hz : integerBits N 0 false = [] := rfl`,
+  `simp only [hz]`), never the `match` itself - the goal's matcher is another auxiliary
+  definition and `rw` will not find a `have`'s copy;
+- unfold `ofBits` (with `pack_bitSize`, `pack_size`, `bitSize`) in a **second** `simp`, after
+  the first has built the payload; earlier unfolding turns `ofBits (A ++ B)` into
+  `bitstring (pack ..)` and `matchInteger_prefix` no longer applies;
+- apply `matchInteger_prefix (A ++ B) C` after `List.append_assoc`, rewriting the head's length
+  (`simp`) and decoded value (`decide +kernel`: no extra axiom) into it, then run the same
+  `simp [ofBits] at h` the goal went through so its `6 : Fin 8` last-bits form matches;
+- a leftover `56 + ↑↑6` is `have hf : ((6 : Fin 8) : Nat) = 6 := rfl` plus `Int.natCast_add`;
+  `matchInteger_big 0 62 0` reads a zero tail; literal Int arithmetic is `decide`.
+
 ## Term shapes and matching (each of these cost a proof)
 
 - **Int literals vs Nat casts.** A lemma stated with `(width := ^w)` (a `Nat.cast`)
