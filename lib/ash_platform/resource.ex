@@ -34,6 +34,9 @@ defmodule AshPlatform.Resource do
       resource); list `AshOpenLineage.Extension` in `:extensions` with it. Default: none.
     * `:engines` — the engine checks the policy set opens a narrowed bypass for
       (`AshPlatform.Security.Policies`). Default `[]`.
+    * `:tenant_references` — the host's `AshPlatform.Security.TenantReferences` module. When
+      set, a person's create or update may name only rows of their own tenant
+      (`AshPlatform.Changes.OwnTenantReferences`). Default: none.
 
   ## What a resource gets
 
@@ -49,6 +52,7 @@ defmodule AshPlatform.Resource do
   | Audit | `AshEvents.Events`, into the host's one central log (`:event_log`) |
   | Soft delete | `AshArchival.Resource` |
   | Tenant boundary and the grant union | `AshPlatform.Security.TenantBoundary`, `AshPlatform.Security.Policies` |
+  | References kept in the tenant | `AshPlatform.Changes.OwnTenantReferences`, when the base names `:tenant_references` |
   | Everything else every resource carries | the base's `:extensions` |
 
   ## A resource's options
@@ -295,6 +299,9 @@ defmodule AshPlatform.Resource do
         end
       )
 
+      # A person's references stay in their tenant, audited or not. A facade writes no row.
+      unquote(tenant_references(base[:tenant_references], facade?))
+
       # Before every other policy, and with `policies?: false` too: an actor's
       # authority applies only in the tenant its context was built for. Not on a
       # facade, which has no authorizer and no policy (see `:facade?`).
@@ -411,6 +418,18 @@ defmodule AshPlatform.Resource do
       raise ArgumentError,
             "an audited resource needs the base's `:event_log` (`use AshPlatform.Resource, " <>
               "event_log: MyApp.Audit.EventLog`), or `audit?: false` on the resource"
+  end
+
+  defp tenant_references(nil, _facade?), do: nil
+  defp tenant_references(_host, true), do: nil
+
+  defp tenant_references(host, false) do
+    quote do
+      changes do
+        change {AshPlatform.Changes.OwnTenantReferences, host: unquote(host)},
+          on: [:create, :update]
+      end
+    end
   end
 
   defp audit_changes([]), do: nil

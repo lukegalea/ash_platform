@@ -15,6 +15,10 @@ defmodule AshPlatform.Test.Domain do
     resource AshPlatform.Test.Diary
     resource AshPlatform.Test.Unit
     resource AshPlatform.Test.Setting
+    resource AshPlatform.Test.Member
+    resource AshPlatform.Test.Squad
+    resource AshPlatform.Test.Referrer
+    resource AshPlatform.Test.Pointer
   end
 end
 

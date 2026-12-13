@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A base may name a `AshPlatform.Security.TenantReferences` module
+  (`tenant_references:`): a person's create or update is then refused when it names
+  another tenant's row, with the error an unknown id gets
+  (`AshPlatform.Changes.OwnTenantReferences`). A base that names none is unchanged.
 - A system actor has authority only when a host's catalogue declares its name and does not
   mark it unprivileged. A struct with no catalogue, or one the catalogue does not declare,
   takes no bypass and resolves to an empty context (`SystemActor.privileged?/1` fails
