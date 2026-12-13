@@ -389,6 +389,51 @@ Three recurring shapes:
   cyclic simp set (`ByteArray.empty` together with the size lemmas) loops: keep
   `ByteArray.empty` out and prove a `have : (…).size = 0 := by decide` instead.
 
+## Proving through a text layer (hex, base encodings)
+
+What a hex round trip needed, in the order it was learned. Each is a lemma that was
+cheap once the shape was right and an hour when it was not.
+
+- **Iterate on lemmas outside `mix test`.** `LYNX_DEBUG=olean` writes `.olean` files next
+  to the translated sources. With `LEAN_PATH=$(lake env printenv LEAN_PATH):<group dir>`
+  (run in `deps/lynx/Lean`), `lean scratch.lean` checks a file that `import`s
+  `Elixir.Mod` or `Erlang.program` in seconds, against a minute per `mix test` run. Keep
+  a scratch file and move it into the postlude when it is clean. A `mix test` run stays
+  the final check: the kernel's verdict on a big lemma can differ from the elaborator's.
+- **Model a binary as a byte list.** `Lynx.Term.bitstring ⟨bs.toArray⟩ 0 (valid_aligned _)`
+  is `bin bs`; `matchInteger_byte`, `matchEnd_byte`, `append_bytes`,
+  `binarySegment_aligned` and `integerSegment_byte` are already in Lynx. A function over a
+  binary with a known number of symbolic bytes (`[b1, b2, b3, b4]`) then closes by
+  `simp [matchInteger_byte, matchInteger_byte_nil, matchTail_bin, bseg, iseg, enc2, …]`;
+  no induction. Prove `ofBits (integerBits N (8 * k) false) = bin (bytesOf N k)` once, by
+  induction on `k` with `integerBits_add` and `append_bits`, and every 128-bit value
+  becomes sixteen bytes.
+- **A table the code indexes with `element/2` is a finite check.** State it as a `Bool`
+  function and prove `∀ c : Fin 256, chk c.val = true := by decide +kernel`
+  (`set_option maxRecDepth 100000 in`); `decide` without `+kernel` runs out of depth, and
+  `Term` has no `DecidableEq` here. Then derive the `Nat` form with `split at h`.
+- **Match on the cons form the simp normal form uses.** `simp` turns `l ++ r` back into
+  `a :: b :: r`, so a lemma stated over `bin (l ++ r)` never fires; state it over
+  `bin (a1 :: a2 :: r)`, deriving it from the `++` form with `rfl`.
+- **Cut a stdlib helper out of the proof path with a seam.** `Enum.map_join(parts, "-",
+  &Base.encode16/1)` became `hex(a) <> "-" <> hex(b) <> …`: identical output, and the
+  proof no longer models `map_intersperse` or `iolist_to_binary`. Prefer this to
+  proving the helper, and say so in the PR.
+- **`conv_lhs` and `ring` are Mathlib.** Use `refine Eq.trans ?_ lemma` then `rw`, and
+  `generalize … = P; omega` after `simp only [Nat.add_mul, Nat.mul_comm …]` for a
+  nonlinear identity.
+- **A `do` chain is `Bind.bind`, not `Except.bind`.** A lemma written with `.bind` does
+  not `rw` into a goal printed as `do`. State it as a `do` block with a free
+  continuation `f`, prove it by `generalize` on the head term and `cases` on it.
+- **Keep `N` a variable through the whole proof.** `subst`ing `N = 2^100 + …` into a
+  lemma made the kernel fail after five minutes (see the section above); a wrapper
+  `∀ N, N = E → …` proved by `subst; exact`, used with `rw [wrapper … hN]`, did not.
+- **A group can load several postludes**: `postlude(["dir_a", "dir_b"])`. Put the heavy
+  lemma set in its own directory so a group that does not need it does not export it.
+- **`con-leche`/`con-ron` report `fuel exhausted` on any lemma over a few thousand
+  kernel steps** (`decode_bits_split_gen`, `encode_N`). It is a bound, not a rejection;
+  Lean, the paranoid checker, lean4lean and nanoda accept. Record it in the moduledoc.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
