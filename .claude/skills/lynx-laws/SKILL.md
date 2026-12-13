@@ -185,6 +185,27 @@ Replace the call with the direct loop: the same digits, the same accepted cases,
 same `:error` - worked example: `UuidV8`'s `bytes/1` using `decode_hex/1` where
 `strip_hyphens/1` already documents the same move for `String.replace/3`.
 
+### Recursion shape decides whether a concrete computation proves at all
+
+A binary-tail recursion is well founded - Lean emits `termination_by sizeOf _0` - and no
+tactic unfolds it definitionally, so `rfl` fails and `simp` either loops or spends its step
+budget on the `sizeOf` side conditions. A **list** recursion is structural and reduces
+definitionally. In `UuidV8`, `bytes/1` was rewritten to decode from
+`:binary.bin_to_list/1` through a list recursion for exactly this reason, and the
+`decode-error` law then closed with `refine ⟨0, fun depth hdepth => ?_⟩; rfl` - a closed,
+concrete ensures needs no tactic search at all once the recursion is structural.
+
+Two consequences worth checking before a proof is attempted:
+
+- `laws "…", options: [maxRecDepth: 200_000, maxHeartbeats: 4_000_000]` sets Lean options
+  at the top of every translated module. `maximum recursion depth` and heartbeat walls are
+  configuration, not necessarily design.
+- `Enum.any?/2`, `Enum.sum/1` and `Enum.map_reduce/3` dispatch term-level functions, and
+  the generic `Enum.sum/1` clause carries a `Range` fast path (`getMapKeys`,
+  `Range.size/1`). In law-path code prefer a list walk; where a closure must stay, Lynx's
+  generated per-entry `«…-fun-N-».pure`/`.call` lemmas are `@[simp]` - list them and they
+  resolve the dispatch.
+
 ## The proof loop, tooling
 
 - **Get a language server before grinding goals.** `lean-lsp-mcp` (via `uvx`, with elan
@@ -227,6 +248,16 @@ arms, decode, split, bytes), reduce the argument to a constructor, then unfold t
 recursion. `simp only` does not unfold Lynx's `do`-block defs (`made no progress`);
 plain `simp` with the names does. When a loop survives every public lemma, the next
 move is a postlude lemma for one step or a simp trace - not more lemmas piled on.
+
+### A concrete computation is only worth reducing when every layer is structural
+
+`rfl` on `Lynx.apply «law:ensures/0» …` proves the whole closed computation when each
+function it reaches is structural; add `lynx_literal_<…>` to the simp set first (pooled
+literals are opaque `def`s), then the defs in dependency order. When it still stops, read
+the *head* of the residual - the first unreduced call names the missing model, not the
+symptom. `:erlang.list_to_binary/1` is not translated; `iolist_to_binary/1` reaches
+`Conversions.iodataBytes` and `Bitstring.pack`, whose `BitVec`/`ByteArray` construction is
+shallow-`have` work, not a simp set.
 
 ## Term shapes and matching (each of these cost a proof)
 
@@ -288,3 +319,5 @@ move is a postlude lemma for one step or a simp trace - not more lemmas piled on
 - [ ] postlude files are warning-free (diagnostics fail the run)
 - [ ] no `rescue`-based stdlib call on the law's path (seamed off, as `strip_hyphens` is)
 - [ ] each recursive def is unfolded only after its argument is a constructor
+- [ ] law-path helpers recurse over lists, not over binary tails (well founded never unfolds)
+- [ ] a concrete law's proof is `refine ⟨0, _⟩; rfl` or names the first unreduced model in its moduledoc
