@@ -259,6 +259,28 @@ symptom. `:erlang.list_to_binary/1` is not translated; `iolist_to_binary/1` reac
 `Conversions.iodataBytes` and `Bitstring.pack`, whose `BitVec`/`ByteArray` construction is
 shallow-`have` work, not a simp set.
 
+### Getting a `rw`-able equation out of a defeq lemma
+
+A lemma whose `rw` fails on `128` vs `16 + 112`, or on `OfNat` vs `Nat.cast` literals, is
+still applicable by defeq (`exact lemma ...`). In a big goal, use it through a `show`:
+
+```
+rw [show <the goal's own syntax for the matching term> = some (_, _) from
+      Lynx.Term.Bitstring.matchInteger_big (N : Nat) 16 112]
+```
+
+The `show` type is checked up to defeq, the `_` holes are filled from the lemma, and the
+equation's left side is written in the goal's syntax, so `rw` matches. `matchInteger_big`
+(taking `Nat` and `left + right`) is how `split`'s seven fields are extracted, one step per
+field; `dsimp only` between steps substitutes the `match some (v, rest) with` bindings.
+
+Two more that cost runs: core `Except.bind` has **no** simp lemma - put `Except.bind` (the
+def) in the set - and `integerBits N 0 false = []` closes by `rfl`.
+
+A law-path helper that builds one integer and emits a single `<<n::size>>` beats a per-byte
+binary accumulator: fewer BIFs, and the `integerBits`/`ofBits` shape the packer's own law
+already proves.
+
 ## Term shapes and matching (each of these cost a proof)
 
 - **Int literals vs Nat casts.** A lemma stated with `(width := ^w)` (a `Nat.cast`)
