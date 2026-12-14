@@ -434,6 +434,45 @@ cheap once the shape was right and an hour when it was not.
   kernel steps** (`decode_bits_split_gen`, `encode_N`). It is a bound, not a rejection;
   Lean, the paranoid checker, lean4lean and nanoda accept. Record it in the moduledoc.
 
+## One theorem for a whole family of laws (lists of widths, several parameters)
+
+A law cannot say "for every list of widths": a law parameter is a single term and a `requires:`
+over a list needs a recursive predicate. When the claim is about every list of something, prove
+the general theorem in a postlude and make each law one instance of it. `ash_strangler`'s
+`laws/postlude_widths/Widths.lean` is the worked example: `round_trip_gen` for every non-empty list
+of 16, 32 and 64 bit widths summing to at most 94 bits, and six laws that each end in one `exact`.
+
+- **Model the list as Lean data, the Terms as maps of it.** `xs : List (Nat × Nat)` of `(width,
+  offset)`, with `wT x := .integer width` and `pT x := .integer (offset - 2^(width-1))`; the
+  law's `Lynx.Term.list [...]` is `Lynx.Term.list (xs.map wT)` by `rfl`. Hypotheses are a
+  `Fit x` predicate (`width ∈ {16, 32, 64}`, `offset < 2^width`) and `∀ x ∈ xs, Fit x`.
+- **Induct on the list for each recursive helper, one lemma each**: `valid_widths?`, `sum_widths`,
+  `pack_payload`, the `Enum.any?` predicate (prove `predicate_list/3`, then `any?` by `simp`), and
+  `Enum.map_reduce` (prove `-map_reduce/3-lists^mapfoldl/2-/3` by induction on the list, with a
+  per-element step lemma, then `map_reduce/3` by `simp [Lynx.Except.guard, is_list_list, hm]`
+  where `is_list_list : is_list/1 (Term.list l) = ok true` is a two-line lemma).
+- **Keep the bit list abstract.** The packed fields are `packL xs := xs.flatMap fld`; pad it to the
+  fixed width with `integerBits 0 k false` and name the whole thing as `integerBits P 94 false`
+  for a `P` obtained from `integerBits_decodeInteger`. Everything after that is arithmetic on
+  `P`'s three slices; no per-list unfolding survives.
+- **`generalize` the list terms before the big `simp`.** `simp` with `List.map_cons` rewrites
+  `list (map wT (x :: xs))` into a shape your lemmas no longer match. State the facts (`hv`, `hs`,
+  `hp`, `hlW`) first, `generalize Lynx.Term.list (...) = W at *`, then run the unfolding `simp`.
+- **`omega` does not see through `2 ^ 62` in a hypothesis**, and with large numerals mixed with `/`
+  and `%` it times out or invents counterexamples. State the slice facts over opaque `a b c`
+  with their bounds (`facts_N`), prove the arithmetic once there, and instantiate.
+- **Several parameters.** A law with k parameters has `:requires/k` and `:ensures/k`, and `and`
+  is left associative: `simp only [andAlso_iff, and_assoc] at requires` turns the whole chain into
+  one conjunction whichever way it nests; `obtain ⟨a1, b1, c1, a2, ...⟩` then splits it. Three small
+  lemmas do the rest (`isint_iff`, `ge_iff`, `le_iff`), and `obtain ⟨n, rfl⟩ := (isint_iff _).mp a1`
+  replaces the parameter by `integer n`.
+- **The law's proof names the postlude's lemmas in full.** The generated `_laws.lean` does not
+  open your namespace: write `Elixir.AshStrangler.UuidV8.W.rt_ens`, not `rt_ens`.
+- **Scratch loop for this**: `LYNX_DEBUG=olean`, then a `lean` file importing the group's modules from
+  `tmp/<Test>/<group>/` (`LEAN_PATH=$(lake env printenv LEAN_PATH):<that dir>`). A law proof can be
+  copied out of the generated `_laws.lean` and run in two seconds. The six laws took one
+  `mix test` run between them once the one-parameter instance worked there.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
