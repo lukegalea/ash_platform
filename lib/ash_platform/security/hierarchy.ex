@@ -55,6 +55,8 @@ defmodule AshPlatform.Security.Hierarchy do
 
   require Ash.Query
 
+  alias AshPlatform.Security.ActorContext
+
   defstruct mode: :disabled,
             direct_principal_ids: [],
             indirect_principal_ids: [],
@@ -142,10 +144,9 @@ defmodule AshPlatform.Security.Hierarchy do
         mode: mode,
         direct_principal_ids: direct_principals,
         indirect_principal_ids: indirect_principals,
-        direct_shared:
-          AshPlatform.Security.ActorContext.load_shared(mod, direct_principals, tenant),
-        indirect_shared:
-          AshPlatform.Security.ActorContext.load_shared(mod, indirect_principals, tenant)
+        # Records directly shared with a subordinate are reachable by their manager.
+        direct_shared: ActorContext.load_shared(mod, direct_principals, tenant),
+        indirect_shared: ActorContext.load_shared(mod, indirect_principals, tenant)
       }
     end
   end
@@ -165,7 +166,7 @@ defmodule AshPlatform.Security.Hierarchy do
       |> source(:user)
       |> Ash.Query.filter(manager_id in ^ids)
       |> Ash.Query.select([:id, :owning_business_unit_id])
-      |> read_all(tenant)
+      |> ActorContext.read_all(tenant)
       |> filter_by_business_unit(allowed_bu_ids)
       |> Enum.map(& &1.id)
     end)
@@ -199,17 +200,17 @@ defmodule AshPlatform.Security.Hierarchy do
     |> source(:business_unit)
     |> Ash.Query.filter(id == ^business_unit_id)
     |> Ash.Query.select([:path])
-    |> Ash.read_one(authorize?: false, tenant: tenant)
+    |> ActorContext.read_one(tenant)
     |> case do
-      {:ok, %{path: path}} ->
+      %{path: path} ->
         mod
         |> source(:business_unit)
         |> Ash.Query.filter(like(path, ^(path <> "%")))
         |> Ash.Query.select([:id])
-        |> read_all(tenant)
+        |> ActorContext.read_all(tenant)
         |> MapSet.new(& &1.id)
 
-      _ ->
+      nil ->
         MapSet.new()
     end
   end
@@ -236,7 +237,7 @@ defmodule AshPlatform.Security.Hierarchy do
             |> source(:position)
             |> Ash.Query.filter(parent_position_id in ^ids)
             |> Ash.Query.select([:id])
-            |> read_all(tenant)
+            |> ActorContext.read_all(tenant)
             |> Enum.map(& &1.id)
           end)
 
@@ -252,7 +253,7 @@ defmodule AshPlatform.Security.Hierarchy do
     |> source(:user)
     |> Ash.Query.filter(position_id in ^position_ids)
     |> Ash.Query.select([:id])
-    |> read_all(tenant)
+    |> ActorContext.read_all(tenant)
     |> Enum.map(& &1.id)
   end
 
@@ -289,19 +290,9 @@ defmodule AshPlatform.Security.Hierarchy do
       |> source(:team_membership)
       |> Ash.Query.filter(user_id in ^user_ids)
       |> Ash.Query.select([:team_id])
-      |> read_all(tenant)
+      |> ActorContext.read_all(tenant)
       |> Enum.map(& &1.team_id)
 
     Enum.uniq(user_ids ++ team_ids)
-  end
-
-  # Records directly shared with a subordinate are reachable by their manager: the
-  # shares are read as the context reads them (`ActorContext.load_shared/3`).
-
-  defp read_all(query, tenant) do
-    case Ash.read(query, authorize?: false, tenant: tenant) do
-      {:ok, results} -> results
-      {:error, _} -> []
-    end
   end
 end

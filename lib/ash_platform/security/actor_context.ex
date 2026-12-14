@@ -70,6 +70,16 @@ defmodule AshPlatform.Security.ActorContext do
   context is built in a tenant, to fill its own `:fields` (one more read each, never in a
   check). Its default returns the context unchanged.
 
+  ## When it cannot be read
+
+  Building raises `AshPlatform.Security.ActorContext.Unavailable` when any of its reads
+  fails. A context is whole or there is none: one with a source missing reads exactly like
+  the context of somebody who was granted less. A request ends with 503, and nothing is
+  authorized or refused on what was left.
+
+  A field of the host's that decides no access may be left out instead: rescue `Unavailable`
+  around that one read in `extend/3`, and the context is built with the field's default.
+
   ## The shape of a grant
 
   The useful precomputed form is, per `(resource, verb)`, an
@@ -102,9 +112,9 @@ defmodule AshPlatform.Security.ActorContext do
   """
 
   require Ash.Query
-  require Logger
 
   alias AshPlatform.Security.AccessRight
+  alias AshPlatform.Security.ActorContext.Unavailable
   alias AshPlatform.Security.Grants
 
   @attach_key :__ash_platform_context__
@@ -374,6 +384,8 @@ defmodule AshPlatform.Security.ActorContext do
   granted them.
 
   `opts[:now]` is the instant a role row's `valid_until` is compared against.
+
+  Raises `AshPlatform.Security.ActorContext.Unavailable` when one of the reads fails.
   """
   @spec build(module(), map(), keyword()) :: t()
   def build(mod, user, opts \\ []) do
@@ -505,10 +517,10 @@ defmodule AshPlatform.Security.ActorContext do
     |> Ash.Query.filter(id == ^business_unit_id)
     |> Ash.Query.select([:organization_id])
     # No tenant to scope by: resolving the tenant is the point of the query.
-    |> Ash.read_one(authorize?: false)
+    |> read_one(nil)
     |> case do
-      {:ok, %{organization_id: organization_id}} -> organization_id
-      _ -> nil
+      %{organization_id: organization_id} -> organization_id
+      nil -> nil
     end
   end
 
@@ -664,33 +676,31 @@ defmodule AshPlatform.Security.ActorContext do
   end
 
   @doc """
-  Reads `query` in `tenant` without authorization, for building a context.
+  Reads `query` in `tenant` without authorization, for building a context, or raises
+  `AshPlatform.Security.ActorContext.Unavailable`.
 
   Reads here are structural: they resolve who the actor *is*, and must run before any
   authorization decision can be made. Authorizing them would be circular.
 
-  A failure degrades to "no access" rather than crashing the request, which is the
-  right direction to fail. But it is LOUD: an empty context is indistinguishable from a
-  user who genuinely has no roles, so a swallowed error would present as a mystifying
-  permissions complaint and nothing in the logs.
+  It never answers `[]` for a read that failed. An empty list says the person has no roles,
+  no teams or no shares, and nothing after it could tell that from a read that did not work:
+  they would be told they may not do what they may, or shown an empty list as though nothing
+  were there. A host's `extend/3` reads its own fields with this too.
   """
   @spec read_all(Ash.Query.t() | module(), Ash.UUID.t() | nil) :: [Ash.Resource.record()]
-  def read_all(query, tenant) do
-    case Ash.read(query, authorize?: false, tenant: tenant) do
-      {:ok, results} ->
-        results
+  def read_all(query, tenant),
+    do: query |> Ash.read(authorize?: false, tenant: tenant) |> read!(query)
 
-      {:error, error} ->
-        resource = if is_atom(query), do: query, else: query.resource
+  @doc false
+  # The same for a read of one row: `nil` is a row that is not there, never a failure.
+  @spec read_one(Ash.Query.t(), Ash.UUID.t() | nil) :: Ash.Resource.record() | nil
+  def read_one(query, tenant),
+    do: query |> Ash.read_one(authorize?: false, tenant: tenant) |> read!(query)
 
-        Logger.error("""
-        ActorContext could not resolve #{inspect(resource)}; the actor will \
-        be treated as having no access from this source.
+  defp read!({:ok, result}, _query), do: result
 
-        #{Exception.message(error)}\
-        """)
-
-        []
-    end
+  defp read!({:error, error}, query) do
+    resource = if is_atom(query), do: query, else: query.resource
+    raise Unavailable, resource: resource, error: error
   end
 end
