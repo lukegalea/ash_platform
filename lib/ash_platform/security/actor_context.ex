@@ -77,6 +77,9 @@ defmodule AshPlatform.Security.ActorContext do
   the context of somebody who was granted less. A request ends with 503, and nothing is
   authorized or refused on what was left.
 
+  A field of the host's that decides no access may be left out instead: rescue `Unavailable`
+  around that one read in `extend/3`, and the context is built with the field's default.
+
   ## The shape of a grant
 
   The useful precomputed form is, per `(resource, verb)`, an

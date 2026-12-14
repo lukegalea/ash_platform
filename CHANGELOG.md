@@ -2,12 +2,14 @@
 
 ## Unreleased
 
-- **Breaking:** an actor context that cannot be read is not built. A read that failed was
-  logged and counted as no rows, so a person whose roles could not be read got the context
-  of somebody with none. `AshPlatform.Security.ActorContext.build/3`, `build_automation/3`,
-  `for_actor/3` and `read_all/2` (and the reads of hierarchy security) now raise
-  `AshPlatform.Security.ActorContext.Unavailable`, which a Phoenix endpoint answers with 503.
-  A caller that builds a context outside a request or a job decides what to do with it.
+- **Breaking, a change of contract:** an actor context that cannot be read is not built. A
+  read that failed was logged and counted as no rows, so a person whose roles could not be
+  read got the context of somebody with none. `AshPlatform.Security.ActorContext.build/3`,
+  `build_automation/3`, `for_actor/3` and `read_all/2` (and the reads of hierarchy security)
+  now raise `AshPlatform.Security.ActorContext.Unavailable`, which a Phoenix endpoint answers
+  with 503. What a host does: give the 503 a page of its own, let a job that meets it be
+  retried, and in `extend/3` rescue it for a field that decides no access (a feature flag)
+  if the request should go on without that field.
 - A base may name a `AshPlatform.Security.TenantReferences` module
   (`tenant_references:`): a person's create or update is then refused when it names
   another tenant's row, with the error an unknown id gets
