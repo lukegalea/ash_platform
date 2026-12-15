@@ -473,6 +473,22 @@ of 16, 32 and 64 bit widths summing to at most 94 bits, and six laws that each e
   copied out of the generated `_laws.lean` and run in two seconds. The six laws took one
   `mix test` run between them once the one-parameter instance worked there.
 
+## Nil propagation is not a round trip
+
+When `encode/4` receives a nil part, it returns `nil`, not a UUID string. The law is therefore
+`encode(...) == nil`; do not call `decode/4` on the result. Keep this claim separate from
+decode-of-encode and state the positions/layouts actually covered in the moduledoc.
+
+- `check_header!/3` runs before the nil scan. Width lists still need a valid non-empty shape
+  whose total is at most 94 bits; `[16, 32, 64]` is invalid (112 bits), even if a part is nil.
+- The scan is `Enum.any?/2` over a callback. For a nil at the head, `predicate_list/3` stops
+  immediately. For later nils, a preceding term must be shown not nil; split on the term's
+  constructors and split an atom against `"nil"` where needed.
+- In the translated list predicate, the false-initial branch uses `Erlang.erlang.«not/1»`.
+  Include it in the simp set; the callback's `==` result alone can leave a residual `not false`.
+- The positional laws' other terms are unrestricted, so they also cover multiple nils in those
+  layouts. They do not prove nil propagation for every width list.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
