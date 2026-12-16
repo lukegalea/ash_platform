@@ -30,14 +30,14 @@ defmodule AshPlatform.Laws.AccessRightTest do
     law(granted_read,
       ensures: AccessRight.granted?(3, :read) == true,
       proof: ~LEAN"""
-      simp [«granted_read:ensures/0», Elixir.AshPlatform.Security.AccessRight.«granted?/2», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«band/2», Erlang.erlang.«/=/2», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
+      simp [«granted_read:ensures/0», Elixir.AshPlatform.Security.AccessRight.«granted?/2», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«band/2», Erlang.erlang.«/=/2», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_map_key/2», Lynx.Term.mapLookup, Lynx.Term.mapLookup_cons, Lynx.Term.equalExact_eq_decide, Erlang.erlang.«==/2»]
       """
     )
 
     law(denied_delete,
       ensures: AccessRight.granted?(3, :delete) == false,
       proof: ~LEAN"""
-      simp [«denied_delete:ensures/0», Elixir.AshPlatform.Security.AccessRight.«granted?/2», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«band/2», Erlang.erlang.«/=/2», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_map_key/2», Erlang.erlang.«==/2»]
+      simp [«denied_delete:ensures/0», Elixir.AshPlatform.Security.AccessRight.«granted?/2», Elixir.AshPlatform.Security.AccessRight.«bit/1», Erlang.erlang.«band/2», Erlang.erlang.«/=/2», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_map_key/2», Lynx.Term.mapLookup, Lynx.Term.mapLookup_cons, Lynx.Term.equalExact_eq_decide, Erlang.erlang.«==/2»]
       """
     )
 
