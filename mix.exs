@@ -38,6 +38,14 @@ defmodule AshPlatform.MixProject do
       # Only the `laws` env compiles Lynx, and compiling it builds Lean. A default
       # `mix test` therefore needs no Lean toolchain: `MIX_ENV=laws mix test --only laws`
       # is the proof run, and CI's `laws` job is where it happens.
+      #
+      # Pinned deliberately behind the worker-mode runner: refs from josevalim/lynx#12094's
+      # era onward spawn `--worker` processes whose stdin-watchdog task deadlocks the
+      # worker's exit against glibc's stdin FILE lock (watcher holds it in a blocking
+      # `getLine`, `_IO_flush_all` waits on it at exit) — every verification then hangs on
+      # hosted runners. Measured and fixed upstream in josevalim/lynx#91; this pin
+      # (88f26c2) predates worker mode and verifies in-process, so it is unaffected.
+      # Bump past worker mode only with #91 (or its equivalent) in the new ref.
       {:lynx,
        github: "josevalim/lynx", ref: "88f26c2cc842858e4eb74a0546c8af69e8e0e13d", only: :laws},
       {:spark, "~> 2.0"},
