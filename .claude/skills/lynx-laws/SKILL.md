@@ -489,6 +489,49 @@ decode-of-encode and state the positions/layouts actually covered in the moduled
 - The positional laws' other terms are unrestricted, so they also cover multiple nils in those
   layouts. They do not prove nil propagation for every width list.
 
+
+## Debugging a hosted-runner hang (the laws job that never finished)
+
+The laws job hung on GitHub-hosted runners — every law group, every run, no output after
+`Running ExUnit` — while passing locally in minutes. It took three probe rounds and gdb. The
+method, in order:
+
+1. **Bound each law file** (`timeout 15m` per file, one file per loop iteration, timestamps
+   around it). Round 1's caps firing for all 8 groups proved "every group hangs", not "one group
+   is slow" — and kept each run's cost bounded instead of 150 silent minutes.
+2. **Probe the runner binary in both modes with a one-line request.** The runner (`lake exe
+   Lynx/Lynx.Runner`) has a main serve loop and a `--worker` mode. `echo '{"command":"probe",
+   "version":"1.0"}' | ... --worker` answers instantly when healthy and hangs when broken; the
+   main mode answered while the worker hung, which split the search space in half. Hold stdin
+   open (`( printf ...; sleep 30 ) |`) or the EOF watchdog exits the process before you see
+   anything. Read the code first: `serveWorker` vs `serve` differ structurally.
+3. **Run a real law in the background and introspect the processes at 2 minutes**: per-process
+   State, VmRSS, Threads, wchan, fd list, and **CPU ticks over 10 s** from `/proc/<pid>/stat`
+   fields 14+15. Zero ticks with ~850 MB resident = parked, not computing; `wchan=futex_do_wait`
+   everywhere = a lock graph, not slowness. `mkdir -p tmp` before backgrounding anything that
+   writes into the repo — a fresh checkout has no tmp/, and the redirect failure silently kills
+   the background job (round 1's probe bug).
+4. **gdb the parked processes** (`sudo apt-get install gdb; gdb -p <pid> -batch -ex 'thread
+   apply all bt'`). The stacks named the deadlock precisely: the worker's stdin-watchdog task
+   blocked in `stdin.getLine` holding glibc's stdin FILE lock (`_IO_stdfile_0_lock`), while the
+   worker's exit path (`_IO_cleanup` → `_IO_flush_all`) waited on that same futex. The worker
+   had finished its request and called exit; it never terminated; the runner's
+   `readToEnd`+`wait` waited forever.
+
+What it was: `serveWorker`'s stdin-watchdog task (`IO.asTask .dedicated` + blocking `getLine`)
+races the response path; hosted runners' thread scheduling consistently let the watcher into
+`read` first, and glibc holds the stream lock across a blocking read, so every worker exit
+deadlocked on its own flush. Locally the same code always won the race, which is why hundreds of
+local runs passed and every hosted run hung. Fix: remove the worker's watchdog (upstream
+josevalim/lynx PR); the runner's own `serve` loop keeps one because its main thread loops on
+`getLine` and never holds the lock across a response.
+
+Notes for the next one: `strings` on the runner binary shows the IO stack (`libuv`,
+`UV_USE_IO_URING`) — worth knowing before blaming io_uring; `LEAN_NUM_THREADS=1/2/4/unset` all
+hung, so thread counts were never it; memory was never it (16 GB, 15 available, no OOM); the
+Lynx `collect_response` receive has no timeout, so a parked runner holds the ExUnit test until
+the outer timeout — expect silence, and make the probe produce the evidence instead.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
