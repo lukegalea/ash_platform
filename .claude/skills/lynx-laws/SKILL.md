@@ -532,6 +532,60 @@ hung, so thread counts were never it; memory was never it (16 GB, 15 available, 
 Lynx `collect_response` receive has no timeout, so a parked runner holds the ExUnit test until
 the outer timeout — expect silence, and make the probe produce the evidence instead.
 
+## The worker deadlock can hit locally too, and the check cache can lie
+
+Two follow-ups to the hang section, both hit while landing the order law:
+
+- **The worker race is a race, not a hosted-only bug.** After an upstream bump the same
+  stdin-watchdog deadlock appeared locally: the first law run parked mid-verification with the
+  runners idle at 1-2% CPU while the test was still "running". Symptom signature: the runner
+  processes exist, near-zero CPU, the ExUnit process waits forever. The local fix is the same
+  patch, applied straight into `deps/lynx` (`git apply patches/lynx-worker-no-stdin-watchdog.patch`
+  from the programme repo) and recompiling. When a previously-green law file suddenly hangs or
+  crawls, check for parked runners before blaming the proof.
+- **`_build/laws/lynx/<toolchain>-<hash>/<module-hash>/module.olean` is a content-addressed
+  check cache, and a killed run (Ctrl-C, `timeout`, OOM) can leave a partial entry under a key
+  that will be hit again.** The symptom is impossible: modules that are green at the pin fail
+  their check with `declaration uses sorry`, `decide` stuck at `sorry`, and unsolved goals in
+  error-case lemmas that are proven upstream. Wiping `_build/laws/lynx/` is safe (it is a cache)
+  and fixed it immediately. Wipe it whenever check failures reference code you know is green.
+
+## One law file, one leaf postlude
+
+The `postlude([...])` list should name only the leaf postlude directory. Each entry adds its own
+check context, and a module listed twice through the import graph (once directly, once through a
+later postlude's `public import`) gets checked twice in different contexts — which made two
+already-merged postludes fail their checks under the new law. `postlude_order/Order.lean`
+imports DecodeBits, RoundTrip and Widths, so the law file just says `postlude(["postlude_order"])`.
+
+## Order preservation: proving `</2` on encoded terms
+
+The order law (encoded p1 < encoded p2 for p1 < p2) reduces through four small lemmas, each of
+which is reusable:
+
+- `compare_bin_bits` — the term compare on two binaries is `List.compareLex` over their bits
+  (`Lynx.Term.compare_step` + `Compare.compareStep`, whose bitstring case is the bit compareLex).
+- `compareLex_bits_lt_of_val_lt` — state the bit-layer lemma in the **direction you need only**.
+  The biconditional version has a genuinely false branch (compareLex on differing first bits is
+  decided by the head alone, so the value-side iff fails); the forward direction is all the term
+  bridge needs and its proof is four `simp only` branches and an `omega`.
+- `hexSep`/`order_hex` — the hex text (digits + hyphens) orders exactly as the byte values; the
+  hyphen positions are equal on both sides, so `compareLex_app_same` strips them.
+- `term_lt_of_hex_compareLex` + `byteVal_bytesOf` — `«</2» (bin H1) (bin H2) = .ok true` follows
+  from `compareLex H1 H2 = .lt`, which follows from `byteVal (bytesOf N 16) = N % 256^16`
+  (`fold_bytesOf`) and `N1 < N2`.
+
+Two glue patterns worth copying:
+
+- **Decoding the requires' raw `</2`.** The order hypothesis is a term-level `«</2»`; the decode
+  is the same one-liner as the other W-iffs: `theorem lt_iff_int (a b : Int) :
+  «</2» (integer a) (integer b) = .ok true ↔ a < b := by simp [Lynx.Term.true, Lynx.Term.false]`.
+- **omega over numeral-expanded powers.** omega treats `2 ^ 100` as an atom, so monotonicity of
+  the packing needs the powers expanded: `have h := ...; rw [show ((2:Nat) ^ 100) = 1267...from
+  by decide, ...] at h` (get the numerals right — a wrong one fails `decide`, loudly), then
+  `omega` closes both the strict order and the `N < 2^128` bounds. Same trick for the
+  `m < 256^16` side via `Nat.mod_eq_of_lt`.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
