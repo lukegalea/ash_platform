@@ -613,6 +613,51 @@ the shape of the guards was known, and the shape is not what the source says:
   rewrite with it, rather than unfolding `check_header!/3` in the law.
 - A trailing `rfl` after a `simp only` that already closed the goal is "No goals"; drop it.
 
+## Proving through a big evaluator (`Eval.forward/3`: maps, structs, closures)
+
+An evaluator that pattern-matches on Ash structs and runs closures is provable once it
+translates, and none of it needed a seam. What the NULL-logic group (nine laws) taught:
+
+- **Reach first, with a throwaway probe.** A trivial concrete law on the root
+  (`ensures: root(...) == v`, `proof: sorry`) shows the next cutoff to add; iterate until the
+  only error is your own `sorry`. About thirty cutoffs were needed (dates, decimals, casts,
+  `String`, `Regex`, `IO`, `System`, exception modules, `Enum.at/slice`); a cut is a claim that
+  the path is never taken, so cut only what the law's operands cannot reach, and never cut
+  `Map` or `Keyword` when the context or options go through them.
+- **Add `@tag timeout: :infinity`** to the law file: a group that reaches this much takes more
+  than the default 60 s and fails with a timeout that looks like a proof failure.
+- **Map patterns reduce under `simp`**: `Lynx.Term.getMapKeys ks t` is `[]` on a non-map and a
+  `find?` on a map's entries, so concrete terms evaluate with `simp [Lynx.Term.getMapKeys]`.
+  A **symbolic** term in an `eval` position makes `simp` explore every clause: case-split the
+  operand into concrete constructors first (`rcases` on the three truth values, on
+  `integer n` / `atom "nil"`), then simp.
+- **A struct literal is a map term with its own key order.** A top-level struct built in the
+  law is `pure (map [...])` in declaration order, but a struct *nested* in another struct's
+  field is a compile-time constant with **sorted** keys. A lemma stated with the wrong order
+  does not match syntactically, even though `getMapKeys` does not care. Read the order off the
+  translated `*Test.lean` and write the lemma's term in the same order.
+- **One dispatcher level per call, unfolded by hand.** `eval/2` consumes a level
+  (`Dispatcher.mk _ _ _ (some d)`), and a closure call (`and3`'s right operand,
+  `Enum.map`'s function) is a `@[simp]` lemma the translation generates over
+  `ofTable T (depth + 1)`. If `simp` unfolds `ofTable` itself it preempts those lemmas. State a
+  one-line `rfl` lemma that rewrites only the evaluator's own dispatcher argument
+  (`eval (ofTable T (d+1)) = eval (step T (some (ofTable T d)))`) and leave `ofTable` out of the
+  simp set. Then the generated closure lemmas fire and the depth you need is the nesting of
+  the expression plus one per closure.
+- **`forward/3` is `eval/2` on the lens's expression** once `Enum.find_value` over no sources and
+  `Keyword.get_lazy` for `now:` are unfolded (`find_value/2`, `find_value/3`,
+  `find_value_list/3`, `get_lazy/3`, `context/2`, the `is_function/2`, `keyfind/3` BIFs). Keep
+  the dispatcher abstract there; `forward` itself does not consume depth.
+- **No `DecidableEq Term` and no Mathlib** in a postlude: state "x is nil or an integer" as
+  `(∃ n, x = integer n) ∨ x = atom "nil"` and compare by cases; close propositional goals with
+  `refine Classical.byContradiction fun hc => ?_; simp_all`, not `tauto` or `by_contra`.
+- **Decompose `requires:` with two lemmas**: `andAlso_true` and `orElse_true`, then one
+  per leaf (`tri_of`, `intnil_of`, `isint_of`, `op2_of`, `op4_of`). `a == true or a == false`
+  compiles to `isMember a [true, false]`, not two `==`.
+- **Prove the group can fail**: break one clause of the evaluator locally (`not3(nil)` to
+  `true`) and confirm the run fails, then restore it. This law group's mutation fails in the
+  postlude lemma, with `⊢ False`.
+
 ## The working environment does not survive a reboot
 
 `/tmp/proof-work` (worktrees, `deps/`, `_build/`, the `tmp/` olean dumps) is gone after a
