@@ -550,13 +550,23 @@ Two follow-ups to the hang section, both hit while landing the order law:
   error-case lemmas that are proven upstream. Wiping `_build/laws/lynx/` is safe (it is a cache)
   and fixed it immediately. Wipe it whenever check failures reference code you know is green.
 
-## One law file, one leaf postlude
+## A group's postludes must be reachable: list the dependencies, and reach the definitions
 
-The `postlude([...])` list should name only the leaf postlude directory. Each entry adds its own
-check context, and a module listed twice through the import graph (once directly, once through a
-later postlude's `public import`) gets checked twice in different contexts — which made two
-already-merged postludes fail their checks under the new law. `postlude_order/Order.lean`
-imports DecodeBits, RoundTrip and Widths, so the law file just says `postlude(["postlude_order"])`.
+Two facts decide whether a postlude can be checked from a clean cache, and a warm local
+cache hides both (always run each file with `LYNX_CACHE=0`, one at a time):
+
+- A postlude that `public import`s another postlude directory still needs that directory in
+  the group's `postlude([...])` list: a leaf-only list fails cold with `unknown module prefix
+  'DecodeBits'` (josevalim/lynx#92). List the whole dependency closure, in any order.
+- A postlude is only elaborated against the definitions the group's laws *reach*; it cannot
+  mention a translated function no law in the group touches (`unknown identifier
+  «split_bits/1»`). So a postlude that talks about the decoder can only be listed in a group
+  with a law that reaches the decoder. The order law lives in `round_trip_widths_test.exs`
+  for this reason: its own encode-only group could pass only against a warm cache.
+
+When a postlude needs a lemma from another postlude and the two are not in a dependency
+relation, copy the lemma (`RoundTrip.lean`'s `hL`/`hL_net` are copies of the decoder's)
+instead of adding an import that changes every group's required list.
 
 ## Order preservation: proving `</2` on encoded terms
 
@@ -586,13 +596,44 @@ Two glue patterns worth copying:
   `omega` closes both the strict order and the `N < 2^128` bounds. Same trick for the
   `m < 256^16` side via `Nat.mod_eq_of_lt`.
 
+## Quantifying a header (estate, tag) over a proven instance
+
+Generalising a proof at constants (estate 0, tag 1) to a range of values was mechanical once
+the shape of the guards was known, and the shape is not what the source says:
+
+- Erlang `>=` / `>` translate to `(compare x c).isGE = true` / `compare … = .gt`; `=<` and `<` on
+  an integer translate to the plain `Int` `≤` / compare-lt. Read the unsolved goal the checker
+  prints (it shows the exact guard) and state each fact in that form; an `Int` fact `1 ≤ ↑t`
+  does not match after simp normalises the cast, so the `Nat` form must be given too.
+- `omega` is incomplete (no dark/grey shadows). A field read back from a packed integer,
+  `(N >>> 112) % 2^16 = e` with `N` a sum of large multiples, can be true and unprovable by it.
+  Pin each quotient with `Nat.div_eq_of_lt_le (k := …)` (two linear bounds `omega` does handle),
+  then finish the `%` with `omega`.
+- Give the check the whole guard in one lemma (`check_header_ok`) and let the law glue
+  rewrite with it, rather than unfolding `check_header!/3` in the law.
+- A trailing `rfl` after a `simp only` that already closed the goal is "No goals"; drop it.
+
+## The working environment does not survive a reboot
+
+`/tmp/proof-work` (worktrees, `deps/`, `_build/`, the `tmp/` olean dumps) is gone after a
+reboot; only committed work in the repository's object store survives, so commit WIP in the
+worktree early. Rebuilding: `git worktree prune`, `git worktree add`, `docker start`
+the beam/postgres containers, then `mix deps.get`, apply the runner patch and
+`mix deps.compile` (about 7 minutes cold). Two traps: a worktree's `.git` points at a host
+path, so `git apply` **inside the container** fails (apply on the host); and
+`docker exec bash -lc` resets `PATH`, losing `lake` (use `bash -c` with `PATH=/elan/bin:$PATH`).
+A long container job must be started with `docker exec -d … > log` or it dies with the tool call.
+
+A token without the `workflow` scope cannot push a change to `.github/workflows/*`: the push
+is rejected as a whole, so keep workflow edits out of a law branch and hand them over as a diff.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
 - [ ] `requires:` has a concrete witness; the domain is finite or the law is concrete
 - [ ] moduledoc states what is proven and what is measured, and any `reaches:` caveat
 - [ ] the group's `cutoff_impls` / `termination_suffix` are justified by the inputs
-- [ ] `MIX_ENV=laws mix test laws --only laws` green with `LYNX_CACHE=0`
+- [ ] every `laws/*_test.exs` green one file at a time with `LYNX_CACHE=0` (a warm-cache pass proves nothing: see "A group's postludes must be reachable")
 - [ ] no law narrowed, no `trust: :native` in a committed law
 - [ ] no map passed into, or destructured by, the function the law calls
 - [ ] no law literal at or over 32 bytes unless its `lynx_literal_*` name is in the proof
