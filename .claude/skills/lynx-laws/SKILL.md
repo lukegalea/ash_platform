@@ -702,6 +702,48 @@ tools plus these, none of them obvious:
 - **A background job started with `&` inside a tool call dies at that call's `timeout`.** Pass
   a `timeout` that covers it, or run it in the foreground.
 
+## Semi-invertible lenses (coalesce, collapse): losses stated exactly, and what it cost
+
+- **State a `:semi` loss as a law, not a comment.** For `coalesce` the loss is two single
+  inputs (a stored default is written back as `NULL`; a `NULL` attribute reads back as the
+  default), so each gets its own law with an exact `ensures:`. For `collapse`, the legacy-side
+  direction is a total statement over all nine `true`/`false`/`NULL` pairs of the two flag
+  columns. A silent loss that a doc comment names is the thing a later edit removes without
+  anyone noticing.
+- **Two groups that share lens helpers need a common postlude.** A postlude that names
+  `Lens.«rename_lens/1»` only compiles in a group that reaches that function. Put the lens-free
+  helpers (`eval_succ`, `arith_*`, `andAlso_true`, `isint_of`, `intnil_of`, `chain3_of`, the
+  term builders) in `postlude_lens_common` and list it first in every group that uses them; the
+  second use is when to factor, not the first.
+- **`#eval` the builder to get the lens term.** In a scratch file that imports the dumped oleans,
+  `#eval Lens.«collapse_lens/2» (Dispatcher.ofTable Erlang.program.fun_table 40) entry (Term.map [])`
+  prints the exact `Term` to paste as the pinned `def`. `Except.error exhausted` there means a
+  cut-off module is on the path (here `Expr.refs/1` for `sources`), not too little fuel.
+- **A lifted literal has a generated name; do not write it in the proof.** A large constant struct
+  in a law statement becomes `lynx_literal_<hash>`. Pin with
+  `theorem col_lens_eq (d) (E : Term) (hE : E = colEntry) : builder D E ctx = .ok colL`, then in
+  the law `rw [col_lens_eq k]` and discharge the side goal with `case hE => rfl`.
+- **The goal arrives as `Lynx.apply «law:ensures/N» table (k+12) args`.** `simp only [Lynx.apply,
+  «law:ensures/N»]` unfolds it; `simp only [«law:ensures/N»]` alone makes no progress.
+- **Atoms compare through `atom_to_binary`, and expanding a name into bytes never finishes.**
+  `Eval.compare/3` normalises an atom to a binary, so `simp` expanded `"terminated".toUTF8`
+  and ran past six minutes of CPU on one write. Prove once, over arbitrary names, `compare (atom
+  a) (atom a) = true` and `compare (atom a) (atom b) = false` for `a ≠ b` (use
+  `Lynx.Term.binary_compare_eq` and `String.toByteArray_inj`, finish with `split <;> simp`) and
+  give `simp` those lemmas in place of `compare/3`, `normalize/1`, `order/2`.
+- **A recursive translated function needs its own `succ` lemma.** `Expr.refs/1` unfolds only after
+  `collect_refs (ofTable table (d+1)) = collect_refs (step table (some (ofTable table d)))`,
+  proved by `rfl`, is in the simp set, as `eval_succ` is for `eval/2`.
+- **A job that looks hung is usually computing.** `time timeout N cmd` reports only the child it
+  waits for, so a killed `lean` shows 10 s of user time over a 250 s wall time. Look at
+  `ps -o pcpu` before concluding a deadlock; `maximum number of steps exceeded` is the real
+  signal. To see the goal that simp is stuck on, stage it: one `simp` that unfolds the
+  structure without `eval/2`, `trace_state`, then the evaluation.
+- **`Int.eq_or_ne` does not exist**; split with `by_cases h : n = d0` and `subst h`.
+- **The group's cutoffs differ by what the builder reaches.** `collapse` computes `sources` with
+  `Expr.refs/1`, so `lens_semi_test.exs` does not cut `AshStrangler.Expr`, while the `:yes` group
+  does. Keep the two cutoff lists in each moduledoc.
+
 ## The working environment does not survive a reboot
 
 `/tmp/proof-work` (worktrees, `deps/`, `_build/`, the `tmp/` olean dumps) is gone after a
