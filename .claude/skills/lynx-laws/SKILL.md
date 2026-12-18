@@ -658,6 +658,50 @@ translates, and none of it needed a seam. What the NULL-logic group (nine laws) 
   `true`) and confirm the run fails, then restore it. This law group's mutation fails in the
   postlude lemma, with `⊢ False`.
 
+## Proving a builder, not just an evaluator (lens round trips)
+
+The round-trip laws for `rename`, `negate`, `affine` and `decode` needed the evaluator group's
+tools plus these, none of them obvious:
+
+- **A seam can be the honest answer.** The builders were `defp` and `Lens.of/3` reads the Spark
+  DSL, so no law could name them. Make the builders public (`@doc false`) and have `build/3`
+  delegate; ask for approval of that production change with the law text. Where a builder
+  consults something unreachable (`inspect` for ordering, `Expr.refs/1`), take it as a parameter
+  or state the value directly, and say so in the moduledoc.
+- **Cut the other combinators' dependencies**: `AshStrangler.Info`, `Sql.Printer`, `Expr`,
+  `Ash.Resource.Info`, `Spark`. Translation of a module reaches every function in it, not only
+  the one the law calls.
+- **Pin each builder's output, then prove over the pinned term.** One postlude lemma per
+  builder, `builder (entry literal) = .ok lensTerm`, proves by `simp` in seconds; the evaluator
+  lemmas (`forward`/`put` over `lensTerm`) are then cheap. Doing it in one `simp` over the law's
+  `ensures:` ran past a quarter of an hour for `decode`. The pin is also the mutation check: a
+  changed builder or evaluator clause fails the postlude.
+- **A lemma whose left side names a `def` never fires on the goal's literal.** State the lens
+  equation with the entry's literal inlined (and in the order the translation prints: a struct
+  with variable fields keeps declaration order, a constant one sorts `__spark_metadata__`
+  first); the *result* may stay a named `def`, because the evaluator lemmas use it too.
+- **Leave `Lynx.Term.getMapKeys` in every simp set.** Without it `simp` unfolds `eval/2` on a
+  symbolic operand and runs to `maximum number of steps` (22 minutes of CPU, no message that
+  names the cause). Bisect by copying the set that works, not by raising `maxSteps`.
+- **Wrap lemmas over `opts` in two literal instances** (`now: 0` alone, and with `prior: P`):
+  a lemma that names `optsT` as a `def` does not rewrite the law's expanded keyword list.
+- **`≠` is not enough to decide `compare`.** For `l1 != l2` the evaluator's `order` splits on
+  `<`/`>`; `rcases Int.lt_or_gt_of_ne h with hlt | hlt` and hand `simp` `hlt`,
+  `Int.ne_of_lt hlt`, `(Int.ne_of_lt hlt).symm` and `Int.lt_asymm hlt`.
+- **`x == m` admits a float.** `1.0 == 1` is true in Elixir, so a decode domain written with `==`
+  contains values the proof cannot treat as integers. Write `===` (it translates to `=:=/2`)
+  so the domain is exactly the integers, and read it back with a `seq_of` lemma.
+- **`and` mixed with `or` inside a `requires:` becomes `do let a ← A; match a with | false …
+  | true => B | other => error`**, not an `andAlso`. Provide `chain2_of` and `chain3_of` and
+  decompose with those first. `affine`'s `rem(v - k, m) == 0` is read back as `m ∣ v - k`
+  (`Int.dvd_of_tmod_eq_zero`); then `Int.tdiv_mul_cancel` and `Int.mul_tdiv_cancel` close both
+  directions of `(x*m + k - k) / m`.
+- **Iterate the glue against a compiled postlude.** `lean -R dir -o dir/Post.olean dir/Post.lean`
+  with the dump on `LEAN_PATH` rebuilds only the postlude (25 s) and lets a scratch file carry
+  the law statements; a full group run is a minute.
+- **A background job started with `&` inside a tool call dies at that call's `timeout`.** Pass
+  a `timeout` that covers it, or run it in the foreground.
+
 ## The working environment does not survive a reboot
 
 `/tmp/proof-work` (worktrees, `deps/`, `_build/`, the `tmp/` olean dumps) is gone after a
