@@ -744,6 +744,47 @@ tools plus these, none of them obvious:
   `Expr.refs/1`, so `lens_semi_test.exs` does not cut `AshStrangler.Expr`, while the `:yes` group
   does. Keep the two cutoff lists in each moduledoc.
 
+## A claim about a rewrite: state both sides through the evaluator, and find the gap with a probe first
+
+(`ash_strangler`'s `Translate` backward rewrite; seven laws, one group.)
+
+- **Probe the claim on a real run before writing law text.** The moduledoc said the rewrite "is taken only when it is exact". A ten-line
+  test with one out-of-table row through `Ash.Filter.Runtime` showed it is not: a decode over a column holding a value outside its table
+  reads `NULL`, so `!=` and any comparison under `not` select a row the rewrite selects differently. The existing tests only used rows
+  inside the table. Existing tests are not evidence for the rows they leave out; probe the rows the claim is about.
+- **Cut the pure half out of Ash glue.** `Translate.filter/3` reaches `Ash.Filter.map/2` and `hydrate_refs/2`, which Lynx cannot model.
+  `Translate.Backward.plan/2` is the combinator check plus the put of each literal, and reaches only `Eval.put/3`. The Ash walk, literal
+  check, `MapSet` wrapping and hydration stay outside, and the moduledoc says they are measured, not proved.
+- **A pure seam must not read the clock.** `Eval.put/2` falls back to `DateTime.utc_now/0` through `Keyword.get_lazy`, and a group that
+  cuts `DateTime` off cannot reduce past it. Pass `now: nil` when the write expressions never read the clock; that made `plan/2` a
+  function of the lens and the literal alone. Land it in the seam PR, before the laws.
+- **State "the same value" as `exists r, original = ok r and rewritten = ok r`,** not as `original = rewritten`. The second holds when
+  both sides are errors, and the law's `==/2` then fails. Prove the stronger form once and let the law glue consume it.
+- **Prove the comparison primitive once, and leave it out of the unfolding set.** Unfolding `Eval.compare/3` makes `order/2` split on
+  `n < m`, and a decode forward then took minutes. `compare(==, integer a, integer b) = ok (atom (if a = b ...))`, the same for `!=`,
+  and `compare(_, nil, _) = nil` as three small lemmas make each forward lemma a few seconds. Booleans (atoms) need their own two facts
+  about `Term.compare` on `"false"`/`"true"`, which `decide` proves.
+- **A simp lemma with an unused explicit argument is silently unusable.** `theorem cmp_ii_eq (d : Nat) (a b : Int)` where `d` is not in
+  the statement never fires, and with the definitions removed from the simp set the goal sits there for minutes. Take the argument out.
+- **`simp` normalises a literal list in the goal before it tries your lemma.** A lemma about `plan _ lens (list [integer a, integer b])`
+  did not fire under `simp [lemma]`, and did under `simp only [lemma]` run first, or with the arguments given explicitly. Stage it:
+  unfold, `simp only [plan_lemma a b]`, then the full simp.
+- **A bound lens is not a lens term.** After `simp only [bind, Except.bind, pure, Except.pure]` the constructor call is a scrutinee; a
+  `simp only [ctor_eq, bind, ...]` in one step did not rewrite it, and `rw [ctor_eq ...]` after the reduction did. A constructor
+  equation stated at `(d + 12)` needs a copy stated at the depth the law runs at, proved by `simpa using ctor_eq (d + 2)`.
+- **Introduce the case split before the hypotheses that mention the variable.** `by_cases a = m1` then `simp [h]` rewrote `a` in the goal
+  and not in the earlier `o1 : orig ... a = ...`; `simp_all` rewrites both.
+- **Assembling a postlude from scratch files: grep for a second `namespace`.** A body copied from a file that opened its own namespace
+  nested the names (`X.X.lemma`), every `import` of it saw no lemma, and the error was "unknown identifier" only at the use.
+- **A mutation inside a pinned module fails in the postlude, not in the law.** The lemmas state the translated term, so changing a decode
+  reverse table, adding `:affine` to the exact set, or removing the `nil` clause each failed the group at the lemma that states it. Record
+  that, as the S2 group's moduledoc does; do not hunt for a mutation that reaches the law glue.
+- **Cost.** The group is about four minutes cold (postlude 55 s, law proofs the rest); the whole suite was 661 s. Compile lemma chains to
+  oleans in scratch (`lean X.lean -o /tmp/tbo/X.olean`, with that directory on `LEAN_PATH`) so an experiment is seconds, and put a
+  `timeout` on every Lean call: one runaway `simp` at depth `d + 40` ran six minutes before its step limit. Depth `d + 14` was enough.
+- **A group can reach the definitions it imports only through a call.** Importing `LensRoundTrip` needed `Lens.classify/1` translated, so the
+  three constructor laws state `Lens.classify(lens) == ...` in `ensures:`. That also ties each to the `:yes` claim, as the S2 laws do.
+
 ## The working environment does not survive a reboot
 
 `/tmp/proof-work` (worktrees, `deps/`, `_build/`, the `tmp/` olean dumps) is gone after a
