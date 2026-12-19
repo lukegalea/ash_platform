@@ -785,6 +785,27 @@ tools plus these, none of them obvious:
 - **A group can reach the definitions it imports only through a call.** Importing `LensRoundTrip` needed `Lens.classify/1` translated, so the
   three constructor laws state `Lens.classify(lens) == ...` in `ensures:`. That also ties each to the `:yes` claim, as the S2 laws do.
 
+### Fixing what the laws found (the same group, second round)
+
+- **Restrict the rewrite instead of weakening the law, and prove the restriction's premise.** The claim "the rewrite selects the same rows"
+  held for `==` and `in` and failed for `!=` and under `not`. The fix was to take the rewrite only where a row is selected by being `true`
+  (reached from the root through `and`/`or`), and the new law says why that is sound: replacing an operand by one that is `true` exactly when
+  it was leaves `and` and `or` `true` exactly when they were. `not` has no such law, and the moduledoc says that is the reason the walk stops.
+- **A `requires:` that names a property of the input is a claim the code must enforce.** `m1 != m2` was in every decode law, and nothing in the
+  DSL checked it: a table sending two legacy values to one modern value was built with `invertible: :yes` and the rewrite missed rows. Probe
+  each such precondition against the real constructor before relying on it, and give the refusal its own law.
+- **The seam and the laws of a changed seam land together.** The seam PR is separate when it preserves behaviour. A fix that changes what the
+  seam answers breaks the existing law group's compile in CI, so the fix, its regression tests and the law update are one PR; keep the
+  commits separate inside it.
+- **`rfl` evaluates a translated term, and it is fast.** A truth table over `true`/`false`/`NULL` through `Eval.forward/3`, and a refusal that
+  does not depend on a symbolic integer, closed by `rcases … <;> rfl` in seconds; the same goals with the evaluator in a `simp` set ran 20
+  minutes to the step limit. Try `rfl` first. It fails where the term compares two symbolic integers (`m == m`): those need the comparison
+  lemma and `simp`.
+- **A scratch loop of seconds.** The runner leaves the generated `.lean` tree in `tmp/<Module>/<group>/` until the next run; copy it, compile
+  every file in dependency order with `lean -o X.olean X.lean` (`LEAN_PATH` with that directory, about 50 s for the whole tree), then compile
+  only the lemmas under work, with the slow already-proved ones stated and `sorry`'d. A plain `lean` run of an unchanged slow lemma exceeded
+  the step limit that the runner passes, so use the scratch loop for the lemmas you are changing and let the runner check the real file.
+
 ## The working environment does not survive a reboot
 
 `/tmp/proof-work` (worktrees, `deps/`, `_build/`, the `tmp/` olean dumps) is gone after a
