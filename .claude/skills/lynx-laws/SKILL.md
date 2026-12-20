@@ -973,6 +973,29 @@ Two scratch-loop traps:
 - `open Classical` for a whole file makes the same simp calls exceed their steps. Use
   `open Classical in` on the one theorem whose statement has an `if x = t`.
 
+### Lemmas two groups need: a shared postlude, and eval-level lemmas
+
+- A lemma about the evaluator (not about a group's law module) belongs in its own postlude,
+  `postlude_scalar/Scalar.lean`, imported by each group's `postlude([...])` before the files
+  that use it. Two copies drift: the integer-only version and the any-value version of the
+  same fact sat side by side until the shared file replaced them. A lemma that names the
+  group's law module (`…Laws.XTest.«known?/1»`) stays in that group's postlude.
+- A shared file may import `Erlang.program`: each group compiles its own copy, so
+  `ofTable fun_table` there is that group's table.
+- To prove a lens `put` or `forward` generic in a value, do not run the big per-group `simp`
+  macro over every constructor of the value: 54 cases took five minutes and timed out. Prove
+  `forward = eval` once (`ren_fwd_eval`), then `eval` of the call node from the evaluations of
+  its operands (`eval_cmp`, `eval_in_core`), then the operands (`ref_eval`, `eval_lit`). Each
+  lemma is a 10 s `simp` with the hypotheses as arguments, and the laws compose them. Take
+  `compare/3` out of the simp set and pass its result as a hypothesis (`hc`), or the macro
+  unfolds it into a `match` on a variable.
+- Cap scratch compiles with `timeout`. A generic simp that diverges does not fail, it burns
+  the cap: three experiments cost 15, 5 and 4 minutes before the cap was set to 100 s.
+- A law over text found a loss the integer law could not state: `NULLIF` compares as the
+  evaluator does, so `:a` and `"a"` are one value to it. The `requires:` says so
+  (`v === d or apart?(v, d)`); state a loss like this, do not narrow the domain until it
+  disappears.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
