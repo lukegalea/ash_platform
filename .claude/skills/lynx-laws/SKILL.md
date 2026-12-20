@@ -806,6 +806,55 @@ tools plus these, none of them obvious:
   only the lemmas under work, with the slow already-proved ones stated and `sorry`'d. A plain `lean` run of an unchanged slow lemma exceeded
   the step limit that the runner passes, so use the scratch loop for the lemmas you are changing and let the runner check the real file.
 
+## A claim about a checker: a verdict as data, and what a second group may share
+
+A checker (here `Obligations`, which decides a table's totality and injectivity) is provable
+once its decision is data and its message text is not. Lynx cannot reach `inspect`, heredocs or
+`Enum.group_by` (it compiles to a call into `:Dict`), so:
+
+- Put the decision in a public pure function over plain data (`decode_verdict(pairs, legacy_domain,
+  modern_domain)` returns `%{get_total: :ok | :unbounded | {:missing, xs}, ...}`), and render the
+  finding from the verdict. Existing tests of the findings are the acceptance test for the seam.
+  Replace `Enum.group_by` with a short recursion; keep the order a message depended on in the
+  renderer (`Enum.sort_by`), not in the verdict.
+- A seam found a bug here: `legacy -- keys` reports a domain value listed twice as missing. A
+  law of the form "ok exactly when every value is a key" finds that at once; the law text for a
+  checker should say what happens to a repeated value.
+- State a law for what the checker computes on the table shape (two keys, two-value domains),
+  not for `accepted` in general: an `iff` over the four membership cases, plus one capstone that
+  feeds "no errors" into an earlier group's hypotheses (`m1 != m2`, the domain) and so discharges
+  them instead of assuming them.
+
+**A second group may share a postlude only if every function the postlude names is reachable
+from that group.** `LensRoundTrip.lean` named `rename_lens`, `negate_lens`, `not_expr` in the
+simp list of its decode lemmas, so a group that only builds a decode lens failed with
+`Unknown identifier` for names it never calls. The fix is the 0/1/N rule applied to a postlude:
+move the decode lemmas into their own file (`LensDecode.lean`), trim the simp lists to what a
+decode lens reaches, and list it first. Both users re-run (S2, S5 and the new group).
+
+Proof patterns that were new:
+
+- A closure lemma at `ofTable table (d + 13)` is stated for any depth `d`, yet `simp [lemma]` may
+  not rewrite the call in a larger goal. `rw [lemma, lemma]` does; then `by_cases` and `simp`.
+- `Lynx.Term` has no `DecidableEq`. State a result as `if x = a ∨ x = b then … else …` over `Int`
+  props, and a predicate as a `Bool` built from `decide` (`errB`), not as a `Prop` with `match`.
+- A hypothesis `hc : m1 = m2` rewrites the other case hypotheses into a different shape
+  (`u = m1 ∨ u = m1` becomes `u = m1`). `subst hc` first and split on the normalised atoms in that
+  branch; split on the `∨` forms in the other.
+- `rcases h with rfl | rfl` on `d1 = l1` eliminates `l1`, the table key, not `d1`. Use
+  `rcases … with h | h <;> subst d1`.
+- `compare (fuel (atom s) b) (atom s) b = eq ↔ b = atom s` (atom on the left) is not in Lynx; it is
+  four lines and closes every `atom` against `tuple` comparison.
+- A requires that calls other functions (`not Obligations.decode_errors?(…)`) becomes
+  `∃ bound, ∀ depth ≥ bound, apply … = ok true`. `obtain ⟨b, hb⟩ := requires`, take `hb (b + 14)`,
+  rewrite the verdict with the postlude lemma at depth `b`, then pick the proof depth as
+  `d + 2 + 12` so that the older lemmas at `d' + 12` apply at `d' := d + 2`.
+
+The scratch loop that made this cheap: copy `tmp/<Module>/<group>` to a scratch directory, build
+its `.olean`s once with `lean -o` in dependency order, then compile one `Q.lean` that imports the
+postlude and states one lemma (1–5 seconds a probe; a group run is 1–4 minutes). Move the lemma into
+the postlude only when it closes.
+
 ## The working environment does not survive a reboot
 
 `/tmp/proof-work` (worktrees, `deps/`, `_build/`, the `tmp/` olean dumps) is gone after a
@@ -838,3 +887,4 @@ is rejected as a whole, so keep workflow edits out of a law branch and hand them
 - [ ] each recursive def is unfolded only after its argument is a constructor
 - [ ] law-path helpers recurse over lists, not over binary tails (well founded never unfolds)
 - [ ] a concrete law's proof is `refine ⟨0, _⟩; rfl` or names the first unreduced model in its moduledoc
+- [ ] a postlude shared by two groups names only functions both reach (else split it)
