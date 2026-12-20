@@ -931,6 +931,48 @@ A long container job must be started with `docker exec -d … > log` or it dies 
 A token without the `workflow` scope cannot push a change to `.github/workflows/*`: the push
 is rejected as a whole, so keep workflow edits out of a law branch and hand them over as a diff.
 
+### A law over any value, not only integers
+
+Widening a law from `is_integer(x) or x == nil` to every value is mostly a question of
+which values the code never looks inside, and then one lemma per place it does.
+
+- **An operand that is evaluated is not "any term".** A struct in an expression position is
+  an evaluator node. State the exclusion in `requires:` as
+  `not (is_map(x) and is_map_key(x, :__struct__))` and prove once that such a value is its
+  own result (`eval_lit`): a map without a `__struct__` key makes every struct pattern's
+  `getMapKeys` return `[]`, so the clauses fall through to the literal clause. Ten lines,
+  and every law about operands reuses it.
+- **Excluding only the structs the code treats specially** (`%Ash.NotLoaded{}`,
+  `%Ash.ForbiddenField{}`): write `not (is_struct(x, A) or is_struct(x, B))`. Define the
+  Lean predicate in the code's own terms, `getMapKeys [atom "__struct__"] x ≠ [atom "A"] ∧ …`,
+  not as a constructor case split: `simp` then closes the code's `match` using the
+  hypotheses in context, and the 12-constructor `cases` never runs.
+- **Generalising a literal to a variable can wake a clause the literal skipped.** `==` with
+  the literal `nil` answers `IS NULL` through its own clause, so a law about "a NULL operand
+  gives NULL" needs `x != nil` once `x` is any value. Read every clause head of the function,
+  not only the one the integer case took.
+- **`==` in an `ensures:` equates `1` and `1.0`.** For a law over any value compare with
+  `===`; the simp lemma `«=:=/2_self»` closes it.
+- **When the code normalises before comparing** (an atom compares as the string it names),
+  state the law with a local `defp norm/1` copy and prove `norm = normalize` per constructor
+  (`first | rfl | simp`). Prove the comparison as `==` on the normalised values, through the
+  ordering function on values that are not maps, and the law's `norm(x) == norm(v)`
+  rewrites to it. Integers, atoms and binaries are the whole scalar domain this covers; a
+  float needs the ordering clauses for `1 == 1.0`.
+- **`requires:` shapes differ** with the connective: `A and B` is `Lynx.Except.andAlso`,
+  three operands is a `do`/`match`, a `not (… and …)` is a `match` on the inner result, and
+  an `is_struct/2` is a `getMapKeys` guard cascade. Copy the shape from the generated
+  `…:requires/N` into one readback lemma per shape.
+
+Two scratch-loop traps:
+
+- The pipeline prepends `import Lynx.Runner.Elab` to every postlude. A scratch copy compiled
+  without it burns the simp step budget (about three minutes, then "maximum number of steps
+  exceeded") on lemmas that take seconds in the pipeline. The failure looks like a broken
+  lemma and is not.
+- `open Classical` for a whole file makes the same simp calls exceed their steps. Use
+  `open Classical in` on the one theorem whose statement has an `if x = t`.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
