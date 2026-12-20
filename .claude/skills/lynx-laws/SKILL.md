@@ -855,6 +855,68 @@ its `.olean`s once with `lean -o` in dependency order, then compile one `Q.lean`
 postlude and states one lemma (1–5 seconds a probe; a group run is 1–4 minutes). Move the lemma into
 the postlude only when it closes.
 
+## A claim for a list of any length: encode it as a Lean list, and let the arguments' canonical form do the equality
+
+A law about a two-entry table is a finite case split; a law about a table of any length is an
+induction, and it turned out cheaper than the two-entry one (the group ran in 47 s, the proof
+was about 700 lines of Lean with no tactic over a dozen lines).
+
+- **Every law argument arrives with `Lynx.Term.Canonical`.** `Term.eq_of_canonical` then makes
+  `:erlang.=:=` structural equality on *any* value (integers, atoms, text, floats, nested
+  terms), and `Term.compareExact_self` gives reflexivity. So a law that only moves values
+  around and compares them with `===` needs no `is_integer` guard and no kind: state it for
+  any term, and keep `Canonical (T xs) → ∀ x ∈ xs, Canonical x` (induction, `cases` on the
+  `cons`) in the postlude. Floats are in scope too: `1 === 1.0` is false in the model, as in
+  OTP.
+- **The depth bound does not grow with the list.** A recursion over the list passes the
+  dispatcher through unchanged (`reject_list`, `filter_list`, `-map/2-lists^map/1-/2`), and a
+  closure applied per element is applied at the same depth every time. So the bound is a
+  constant (`d + 14` for `Enum.reject` with an `in` closure), the lemma is a plain
+  induction on the Lean list, and the law's `exact ⟨14, fun depth hd => …⟩` is unchanged.
+  Prove each function's behaviour on `Term.list xs` once (`reject_list`, `filter_list`,
+  `map`, the user's own recursions) and compose.
+- **Encode, then state the closure's value for any element.** `abbrev T := Term.list` and
+  `encP ps := T (ps.map fun p => Term.tuple #[p.1, p.2])`; a closure lemma is stated for one
+  element (`-covered/2-fun-0-/2 … x = ok (boolT (decide (x ∈ vals)))`, proved through
+  `member/2_list` and `eq_of_canonical`), and the list lemma is an induction on `dom` that
+  rewrites with it. The reject lemma's goal after one unfolding is a `match` on
+  `if boolT … = atom "false" then …`: `by_cases hx : x ∈ vals` and
+  `simp [hx, boolT, Term.true, Term.false, ih]` closes it.
+- **An accumulating recursion needs the accumulator generalised, and a model that is not the
+  implementation.** `group_by_modern(rest, groups)` folds a table into groups; the invariant
+  is `grpL xs (seenG P) = seenG (P ++ xs)`, where `seenG P` is the groups of the prefix
+  written as `(firsts mods).map (fun m => (m, legacies P m))`. The step lemma
+  (`addL (seenG P) m l = seenG (P ++ [(l, m)])`) needs `firsts` to be nodup and its members to
+  be exactly the unseen elements (`firstsL_spec`), and `firstsL (A ++ [m]) seen` (snoc).
+  State the law's own helpers (`firsts`, `legacies`, `groups_for`) as different recursions from
+  the code under proof: the proof is then the bridge between two algorithms, not a restatement.
+- **A property over two forms is a Lean statement about counts, not a new tactic.** "The
+  modern values are distinct" against "every group is a singleton" is `Nodup (mods P) ↔ ∀ m,
+  (legs P m).length ≤ 1`, by induction with `omega` closing the arithmetic: core has no
+  `nodup_iff_count_le_one`, so prove the direction you need on the spot.
+- **`simp` cannot decide `match T l with | atom "nil" => …`**: `T l` is not a constructor.
+  `rcases l with _ | ⟨x, xs⟩` first, or `generalize hg : uncL _ vals = g at hu` and
+  `rcases g` (keeping the filter folded: letting `simp` unfold `uncL` or `List.filter` turns
+  the goal into `∃ x, x ∈ xs ∧ …`, which nothing closes). Do the case split on the value you
+  are going to compare, not on the list.
+- **A recorded `simp` set can unfold the very lemma you need.** In a goal with `verdictT ps dl
+  dm` (a definition standing for the verdict map), `simp [verdictT, …, derr_gen]` unfolds
+  `verdictT` before `derr_gen` can match: run `simp only [ensures, Lynx.apply, hv, derr_gen,
+  bind, Except.bind, pure, Except.pure]` first and unfold the definition in a second `simp`.
+- **A group that does not translate `Eval` cannot list `postlude_lens_common`**: `LensCommon`
+  imports `Elixir.AshStrangler.Eval`, and the run fails with "import 'LensCommon' must precede
+  this file and verify successfully". Put the few lemmas it needs (`andAlso_true` with the
+  `badbool` flag as a parameter, a `pairs_of`-style decoder of `requires`) in the group's own
+  postlude. The law module's helpers are importable from the postlude
+  (`public import Elixir.AshStrangler.Laws.<Module>`), and a law's `proof:` can be one line,
+  `exact Mod.my_law pairs canonical_pairs requires`, with the theorem in the postlude stated with the
+  generated `«law:ensures/n»` names: iterate on it with the scratch loop instead of the run.
+- **`if_true`/`if_false` are deprecated warnings, and a postlude warning is fatal**: write
+  `ite_true`/`ite_false`.
+- **`mix deps.get` replaces `deps/lynx` and drops the runner patch** (see the worker
+  deadlock section): re-apply `patches/lynx-worker-no-stdin-watchdog.patch` and
+  `mix deps.compile lynx --force`, or every run hangs without output.
+
 ## The working environment does not survive a reboot
 
 `/tmp/proof-work` (worktrees, `deps/`, `_build/`, the `tmp/` olean dumps) is gone after a
@@ -888,3 +950,4 @@ is rejected as a whole, so keep workflow edits out of a law branch and hand them
 - [ ] law-path helpers recurse over lists, not over binary tails (well founded never unfolds)
 - [ ] a concrete law's proof is `refine ⟨0, _⟩; rfl` or names the first unreduced model in its moduledoc
 - [ ] a postlude shared by two groups names only functions both reach (else split it)
+- [ ] a law over a list of any length states its answer with helpers recursed differently from the code, and its `requires:` names only the shape (canonical arguments make `===` structural for any value)
