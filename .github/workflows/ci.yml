@@ -56,11 +56,9 @@ jobs:
           key: mix-${{ runner.os }}-${{ hashFiles('mix.lock') }}
           restore-keys: mix-${{ runner.os }}-
       - run: mix deps.get
-      - run: mix format --check-formatted
-      - run: mix compile --warnings-as-errors
+      # The static checks, the list the pre-push hook runs.
+      - run: scripts/pre-ci
       - run: mix test
-      - name: The package depends on no restricted-licence package
-        run: "! grep -E '\"(ash_judgments|ash_planning)\"' mix.lock"
 
   # Non-blocking until the laws are a routine part of changing this package: a Lean or
   # lab dependency bump can break a proof without changing behaviour, and a required job
