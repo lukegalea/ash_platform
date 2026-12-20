@@ -135,6 +135,11 @@ Claude Code offers to install it when you trust the folder (`.claude/settings.js
 loads it from `~/omp-elixir-workbench` (`.omp/config.yml`, `.omp/lsp.json`).
 `~/omp-elixir-workbench/plugins/elixir-workbench/bin/ex-doctor` says which tools are up.
 
+Run `bin/install-hooks` once per clone. Git then runs `.githooks/pre-push` before every push: it
+runs `scripts/pre-ci --only push`, the static checks CI runs (format, compile with warnings as
+errors and the licence check on `mix.lock`), inside the project's devenv shell when devenv is
+installed. CI runs the same script before `mix test`, so the hook and CI check the same list.
+
 ## Dependencies
 
 The package depends on `ash` and `spark`. The base names extensions from other packages
