@@ -1056,6 +1056,55 @@ postlude) went through four lemmas, each a 10 s `simp`.
   (`collapse_lens/2`: `uniq`, `any?`, `Expr.refs`, the writes) to reach one field costs a proof per
   helper, and the field assignment is one line a reader checks.
 
+### A fold into a map: group a list's items by key (`estate_writers_test.exs`)
+
+`Estate.Report.writers_by_column/1` turns `{relation, column, resource}` triples into
+`%{{relation, column} => [resource]}`. The group is 24 s cold, the postlude 520 lines, and the
+whole thing was an invariant and four small lemmas.
+
+- **`Enum.group_by/3` does not translate.** Its clauses reach a deprecated `Dict` module and the
+  translation stops at `unknown module :Dict`. Write the fold yourself, `Enum.reduce/3` over
+  `Map.update(acc, key, [item], &add(&1, item))`, as its own behaviour-preserving PR; `Map.update/4`,
+  `Enum.reduce/3`, `in` on a list and `++` all translate.
+- **Compare with `===` and never look inside a value.** A map's keys, `Enum.member?/2` on a list
+  and `:lists.member/2` are exact equality, `Term.compareExact … = .eq`. A law written with `==` is
+  about a different relation (`1 == 1.0`). With `Ex a b := compareExact (fuel a b) a b = .eq` and
+  `compareExact_self`, `_eq_symm` and `_eq_trans`, `Ex` is an equivalence and the proof never meets
+  a relation's, column's or resource's actual shape: the law ranges over any terms, and its
+  `requires:` only says the list is a list of triples.
+- **The invariant is the map's lookup.** `Inv done es := ∀ k, mapLookup es k = wrap (F (wf done k))`,
+  where `wf done k` collects the items whose key is `Ex` to `k` and `wrap [] = none`. One step
+  case-splits on `mapLookup es key` (present: `Map.update/4` takes the `update_of_getMapKeys` branch
+  and `mapPut`s the new list; absent: `maps:put`), then `mapLookup_mapPut` gives the new lookup at
+  every `k`: the key's value if `Ex k key`, else the old one. `getMapKeys [key] (.map es)` is
+  `match mapLookup es key with some v => [v] | none => []`, once; every translated `match` on
+  `%{^key => v}` goes through it.
+- **Prove the stored list against a one-step spec, then against the oracle.** The code keeps each
+  item once by `if item in acc, do: acc, else: acc ++ [item]`; the oracle walks with a
+  `seen` list (`first_seen(items, seen)`). `foldl addW acc ws = acc ++ nubSeen seen ws` for acc
+  and seen with the same members is one induction, and the oracle is structural (`Enum.reject`
+  would make it non-structural and cost a depth level per call, which a quantified length cannot
+  pay).
+- **A fold over a list term is `fold_list` over `Term.list (items.map enc)`.** `induction r
+  generalizing done es` with `Inv done es → ∃ es', fold … = ok (map es') ∧ Inv (done ++ r) es'`;
+  inside, `simp [«-reduce/3-lists^foldl/2-/3», Dispatcher.step, Dispatcher.lookup, Dispatcher.find,
+  <the closure's one-step lemma>]`. The closure's `Map.update/4` call takes a level of its own for the
+  update function, so the fold is at `d + 2` and the closure body at `d + 1`.
+- **Depth binder: choose the bound so the depth is `d + k` for exactly the `k` the lemmas use.**
+  `find_gen2 d` states the dispatcher as `ofTable table (d + 1)`; a goal at `d + 4` does not match
+  it (a discrimination tree sees `4` against `1`). Open the law with `refine ⟨1, …⟩` and
+  `depth = d + 1` when the code needs only one level.
+- **A struct literal in a law is the whole struct.** `%Legacy{write_rules: rules}` becomes a map
+  with every field at its default, and a `match` on `%Legacy{write_rules: r}` is a `getMapKeys`
+  of two keys; `simp [Lynx.Term.getMapKeys, Term.mapLookup]` evaluates it on the literal once
+  `Enum.find/2` has been replaced by its result.
+- **A pure closure that raises on bad input is a `requires:`.** `Keyword.keys/1` throws on a
+  non-atom key; the law's `requires: keyword?(kw)` names exactly that and the cutoffs for its
+  error path (`inspect`, `String.Chars`, `ArgumentError`) are then unreachable.
+- **The scratch loop.** `LYNX_DEBUG=olean LYNX_CACHE=0 MIX_ENV=laws mix test laws/<file>` leaves
+  oleans; copy the dump to a fresh directory and compile scratch files against it
+  (`LEAN_PATH=$(lake env printenv LEAN_PATH):<copy>`): 2 s per attempt against 25 s for a mix run.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
@@ -1077,3 +1126,4 @@ postlude) went through four lemmas, each a 10 s `simp`.
 - [ ] a postlude shared by two groups names only functions both reach (else split it)
 - [ ] a law over a list of any length states its answer with helpers recursed differently from the code, and its `requires:` names only the shape (canonical arguments make `===` structural for any value)
 - [ ] a law's hypotheses that another group proves are restated, and the link between the two groups is named as unproven
+- [ ] a grouping or lookup over a map is a fold the law proves by an invariant over `mapLookup`, compared with `===`, not `Enum.group_by/3`
