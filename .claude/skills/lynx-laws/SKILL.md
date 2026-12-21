@@ -1024,6 +1024,38 @@ postlude) went through four lemmas, each a 10 s `simp`.
   hypotheses are what another group proves a checker computes, restate them with the same
   helpers and name the unjoined link under "Not proven".
 
+### A chain of nested nodes, and the builder that makes it
+
+`if` chains of any length (`eval_chain_test.exs`) and `collapse_forward/1` over any state list
+(`lens_collapse_general_test.exs`) are the same shape: a list becomes a nest.
+
+- **One `eval` level per nesting.** `rw [show d + (n+1) + 4 = (d + n + 4) + 1 from rfl, eval_succ_s]`
+  unfolds the outer `if`, and its guard, its branch and the chain of the rest are then at
+  `d + n + 4`. Write the fuel as `d + n + c` (`d` first): `d + (n+1) + c` and `(d + n + c) + 1` are
+  then equal by `rfl`, and `n + 1 + c + d` is not.
+- **Take a guard's value as a hypothesis.** The chain lemma wants `∀ e, eval (ofTable (e + 3)) g ctx
+  = ok (atom s)` and a truth value `s`; a literal, `is_nil(x)` and `not is_nil(x)` each prove that
+  separately, so the chain lemma never learns what a guard is. Put it in its own postlude
+  (`postlude_chain_core`) when a second group needs it: a postlude that imports its group's law
+  module cannot be shared.
+- **A builder's key order is not the law's.** `Lens.call/3` builds the node as `name, args,
+  operator?, relationship_path`; a `%Ash.Query.Call{}` literal in a law module comes out as
+  `operator?, relationship_path, name, args`. `eval` reads a node by key, so the two evaluate alike
+  (`eval_perm`, one `simp`), but the terms differ and a lemma stated for one does not rewrite the
+  other. Prove the swap once, then the chain lemma again in the builder's order.
+- **A builder over a list is four small inductions**: `flat_map_list/2` (a closure returning `[]`
+  or `[x]` is a `simp`), `find_value_list/3`, `reverse/1` (`lists:reverse/2_lists` after the
+  three-element split) and `-reduce/3-lists^foldl/2-/3` (generalise the accumulator). `List.foldl`
+  of a reversed list is the nest: `l.reverse.foldl f d = chain l d`.
+- **A stdlib quirk the spec must say.** `Enum.find_value/2` skips `nil` and `false`, so the
+  builder's `:otherwise` fallback is the first such state whose value is neither; a spec that
+  takes the first `:otherwise` state's value is wrong for a `false` value. Found by stating the
+  fallback as `fb` and failing to prove the obvious one.
+- **A private builder is a seam.** `collapse_forward/1` was `defp`; a law over it needs it public
+  (`@doc false`), as its own behaviour-preserving PR. Running the whole constructor
+  (`collapse_lens/2`: `uniq`, `any?`, `Expr.refs`, the writes) to reach one field costs a proof per
+  helper, and the field assignment is one line a reader checks.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
