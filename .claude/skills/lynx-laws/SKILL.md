@@ -1105,6 +1105,38 @@ whole thing was an invariant and four small lemmas.
   oleans; copy the dump to a fresh directory and compile scratch files against it
   (`LEAN_PATH=$(lake env printenv LEAN_PATH):<copy>`): 2 s per attempt against 25 s for a mix run.
 
+## Round trips over a list of any length (what the collapse write/read laws cost)
+
+- **Put the seam in the code, not the proof.** A proof over a list needs a lemma per
+  standard-library function the code calls (`Enum.flat_map`, `uniq`, `split_with`,
+  `Keyword.keys`). Rewriting those as plain recursion with the same results (a separate,
+  behaviour-preserving PR before the laws) removes the lemmas, and a closure's
+  `-fun-N-` name in the translation changes with it: update every postlude that lists
+  closure names.
+- **Prove an equality between the translated function and a Lean-side list function by
+  induction on the compact state list** (`List (Term × Term × List (Term × Term))` with a
+  well-formedness predicate), then rewrite once at the top. A `generalize encC cs = A at …`
+  keeps `simp only [encC]` from unfolding the whole-list argument that stays fixed in an
+  induction over a sublist; `subst` it back at the end.
+- **A recursive evaluator lemma is an `Ev` bound, not an equation.** State `Ev e ctx r K :=
+  ∀ n ≥ K, eval (DT n) e ctx = ok r`; composite nodes take `max` of their children's
+  bounds plus a constant, and every node lemma is stated for all larger depths.
+- **`Eval`'s call clauses are one big matcher.** Resolve it with `simp`, then
+  `iterate 4 (split; all_goals first | (exfalso; simp_all; done) | skip)`, then finish.
+- **Nested `do` after `match`**: `split` and `exfalso; simp_all` resolve it; `by_contra` is not
+  available, use `Classical.byContradiction`.
+- **`Term.list [..]` arguments get stuck in matchers.** Use `Term.cons` (or `T l` with
+  `Term.list_cons`) and `abbrev` the encoder so `simp` sees one form.
+- **`==` is loose, `===` is exact.** A law that needs "these two atom lists are equal" is
+  provable with `===` (`ceq` + `eq_of_canonical`); with `==` it needs a lemma per term shape.
+  If the spec is yours, state it with `===`.
+- **Depth bookkeeping.** `DT (d + 6 + 1)` and `DT (d + 7)` are defeq but not syntactically equal:
+  `rw [show d + 5 + 2 = d + 6 + 1 from rfl] at h` before `simp [h]`, and normalise `T`/`optsN`
+  in the hypotheses (`simp only [T, optsN] at h…`) so they match the unfolded goal.
+- **Mutation-check the postlude, not just the law.** Flip one fallback, drop one dedup,
+  swap one branch in the code, and one rule in the spec; each must fail at a named lemma,
+  not at a late `simp`.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
