@@ -996,6 +996,34 @@ Two scratch-loop traps:
   (`v === d or apart?(v, d)`); state a loss like this, do not narrow the domain until it
   disappears.
 
+### A lens over a list of any length: the closure search is the induction
+
+`decode` over a table of any length (`lens_decode_general_test.exs`, 58 s cold, 700 lines of
+postlude) went through four lemmas, each a 10 s `simp`.
+
+- **Name the closure and prove its one step first.** `Enum.find_value(pairs, no_match, fn …)`
+  is `find_value_list/3` applied to `Term.function false "Mod" "-eval/2-fun-7-" 1 #[ctx, subj]`.
+  State what that function returns for one pair (`case_fun`: from `eval_lit` and the
+  comparison's result as a hypothesis), then prove the whole list by induction with
+  `simp [find_value_list/3, Dispatcher.step, Dispatcher.lookup, Dispatcher.find, <the one step>]`.
+  The list recursion stays on one dispatcher; only applying the closure takes a level, so the
+  list lemma holds at `d + 2` with the closure body at `d + 1` for any length.
+- **Unfolding `eval` once moves the nested calls down a level.** After
+  `rw [show d + 3 = (d + 2) + 1 from rfl, eval_succ]` the subject evaluation, the list search
+  and the result's evaluation are all at `d + 2`. State their hypotheses there, not at `d + 3`:
+  at the outer level the goal has the right shape and a simp lemma that never matches.
+- **Give the search a spec** (`hit x ps`, the first pair with key `x`) and let the evaluator
+  lemma return it. Everything about the table (distinct keys, kinds, membership) is then plain
+  list reasoning about `hit`, without the evaluator.
+- **Equality inside one kind** is `compare_integers`, `compare_eq_atom`, `binary_compare_eq`
+  and `String.toByteArray_inj` (atoms normalise to their names' bytes, except `true` and
+  `false`). Mixed kinds are not equal-iff-identical (`:a` is `"a"` to `compare/3`): put the
+  kind in the `requires:` rather than the proof.
+- Lean here has no Mathlib: `by_contra` is unknown, `exact?` works.
+- **A group cannot use another group's proof** (josevalim/lynx#92). When the new law's
+  hypotheses are what another group proves a checker computes, restate them with the same
+  helpers and name the unjoined link under "Not proven".
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
@@ -1016,3 +1044,4 @@ Two scratch-loop traps:
 - [ ] a concrete law's proof is `refine ⟨0, _⟩; rfl` or names the first unreduced model in its moduledoc
 - [ ] a postlude shared by two groups names only functions both reach (else split it)
 - [ ] a law over a list of any length states its answer with helpers recursed differently from the code, and its `requires:` names only the shape (canonical arguments make `===` structural for any value)
+- [ ] a law's hypotheses that another group proves are restated, and the link between the two groups is named as unproven
