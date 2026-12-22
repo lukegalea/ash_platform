@@ -1137,6 +1137,37 @@ whole thing was an invariant and four small lemmas.
   swap one branch in the code, and one rule in the spec; each must fail at a named lemma,
   not at a late `simp`.
 
+## A claim over a tree of Ash structs (what the refusal laws cost)
+
+- **A recursion over a struct tree needs a termination suffix.** Lean cannot see an `%Call{args: args}`
+  shrinking, so the translation fails with "failed to prove termination". Add
+  `termination_suffix(&Mod.refusal/1, ~LEAN"partial_fixpoint", recur: true)` to the group (`recur` covers
+  the helper it calls in a cycle); a call it cannot finish raises, and the proof is about the calls that
+  return. A function that calls a function value (`Expr.map/2` with a closure) is bounded by the call
+  depth instead, and a proof there is "from some depth on".
+- **Unfold a partial fixpoint with `rw [f.eq_def]`.** On a built term (`callT n args f`, a `def`) the
+  per-pattern equation theorems do not match; `eq_def` does, and `simp [callT, Lynx.Term.getMapKeys,
+  Lynx.Term.equalExact_eq_decide]` then resolves each struct clause. An `abbrev` for the function blocks
+  the `rw` pattern: write its full name.
+- **State the tree as an inductive predicate over Terms, not as a Lean datatype.** `Tr : Term → Prop` with
+  `TrL` for argument lists and `PL` for pairs, derived once from the law's `tree?/1` by induction on
+  `sizeOf`, is enough; the lemmas are relations between two translated functions (`refusal t = ok r` and
+  `Translate.refusal b = ok g` with `Rel r g`), proved by a `mutual theorem` that matches on the
+  derivation. No `enc`/`bld` functions to keep in step with the law module.
+- **`Dispatcher.ofTable` is not to be unfolded.** The program file has a `@[simp]` `.pure` lemma for every
+  function value (`Translate:ash_node/1.pure`); `simp [DT]` applies it. To match
+  `Dispatcher.mk _ _ _ (some d)` in a depth-bounded function, `have DT_succ : DT (m+1) = step table (some
+  (DT m)) := rfl` and `rw` it at the goal only.
+- **Put the message out of the proof's path.** A `"#{x}"` or `inspect/1` in a reason string reaches a cut
+  function, and a success proof must show a cut unreachable. `Atom.to_string(n) <> "..."` and `<>` of
+  literals translate to bit-string segments both sides compute the same way, so the message needs only
+  `bitSize b 0 % 8 = 0` for the one binary it takes.
+- **A law over a whole domain finds its edge.** The sort law was false for the literal `nil` forward
+  expression (`fetch_lens/2` calls it no forward lens); the proof stopped at `bt ≠ atom "nil"`. Exclude
+  it in `requires` and say so in the moduledoc.
+- **Mutation-check the order too.** Swapping `refusal(left) || refusal(right)` is rejected at the lemma
+  about the boolean node, not at a late `simp`.
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
