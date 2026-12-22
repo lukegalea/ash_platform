@@ -1200,6 +1200,38 @@ whole thing was an invariant and four small lemmas.
   moduledoc names that edge; the mutant that makes every struct a literal is rejected at `lit_good`.
 
 
+### A law over the update path of a lens (a prior row, a hold, and a function the lens takes)
+
+- **Pass the production function, not an identity.** `collapse_writes(entry, name)` takes the
+  column-name function. With `fn c -> c end` the held column is an atom and the stored row's names are
+  compared as strings, so a hold never matches: the insert-path laws were green for a lens whose update
+  path was a no-op. The update law passes `fn c -> Atom.to_string(c) end`, and the postlude learns one
+  fact (`atom_to_binary` of an atom, and two such binaries are `==` iff the atoms are equal).
+- **A stored `false` is a value.** `Enum.find_value/2` returns the first *truthy* result: a prior row
+  `{flag: false}` read as "absent". A law whose prior ranges over `true`, `false`, `nil` and absent
+  finds it; one that ranges over `true` and absent does not. Probe the update path with each of the four
+  before writing the text.
+- **Read the code for each state kind before writing the row.** The text said every state that omits a
+  column holds it; the `:otherwise` state's omission is the fallback literal (`nil`), not a hold. The
+  proof was impossible until the spec said so.
+- **A map's order is unspecified; say it through lookups.** `Term.map` entries enumerate in
+  `mapEntries` order: state the spec over `Map.to_list(p)` first match, and in the postlude relate the
+  code's lookup to it with `getL_eq_lookup` and `mapLookup_mapEntries`, never to a position.
+- **Idempotence is a characterisation, not a pointwise equality.** The second put reads the first put's
+  row as its prior. Prove once that a column's answer is a function of the *first* state that matches
+  (`sc3_first`: `find?` over the states, then that state's cell), and the second put's row equals the
+  first's whenever the prior's value at the column is that answer; later states with the same value need
+  no case.
+- **Make a computed list opaque before simp sees it.** `obtain ⟨U, hU⟩ : ∃ U, U = f …` instead of
+  `let U := f …`: `simp` unfolds a `let` into every hypothesis and the rewrite with `Map.new/1` no
+  longer matches.
+- **A mutant's rejection is the point at which the proof breaks.** Run each cold and name the lemma.
+  The hold that ignores the prior fails at `ev_hold_P`; the one that reads a different column, and the one
+  that answers `false` for an absent column, at `stored_in_tr`; an `:otherwise` state that holds, at
+  `cw_tr`; a state whose `set:` is ignored, at `soh_tr`. Restoring the old `find_value` is rejected too,
+  and the unit test the fix added catches it without Lean.
+
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
@@ -1222,4 +1254,5 @@ whole thing was an invariant and four small lemmas.
 - [ ] a law over a list of any length states its answer with helpers recursed differently from the code, and its `requires:` names only the shape (canonical arguments make `===` structural for any value)
 - [ ] a law's hypotheses that another group proves are restated, and the link between the two groups is named as unproven
 - [ ] a hook the law passes in cannot be mistaken for a value the spec destructures, and a mutant the domain cannot reach is named in the moduledoc
+- [ ] a law over an update path passes the production hook, ranges its prior over `true`, `false`, `nil` and absent, and a mutant that ignores the prior is rejected
 - [ ] a grouping or lookup over a map is a fold the law proves by an invariant over `mapLookup`, compared with `===`, not `Enum.group_by/3`
