@@ -1168,6 +1168,38 @@ whole thing was an invariant and four small lemmas.
 - **Mutation-check the order too.** Swapping `refusal(left) || refusal(right)` is rejected at the lemma
   about the boolean node, not at a late `simp`.
 
+### Proving a walk over Ash structs with hooks (the filter-walk laws)
+
+- **The whole module is translated, not the functions the law names.** Every recursive function in the
+  module under proof needs its `termination_suffix`, including one the law never calls (`literal?/1`
+  over a `MapSet`); one missing suffix fails the translation, not a proof.
+- **Pass the Ash calls in, and pass closures as captures of the law module's private functions.**
+  `filter_with(lenses, filter, &hydrate/1, &accept/3)` translates to `Term.function false <Law> "hydrate" 1
+  #[]`; an `abbrev` of that term plus `Dispatcher.pure (DT (m+1)) F #[x] = f x := by simp [DT]` is the
+  whole dispatch story. Fix one depth (`DT (m+3)`) in every theorem and the bound is the constant 3.
+- **Build the lens table with the law's own `build/1`, not a struct literal.** `Term.map` is an ordered
+  list: a `%Ref{attribute: a}` literal compiles to sorted keys, `build/1`'s struct to defaults first. The
+  two are `=:=` in Erlang and different Terms in Lean.
+- **A stand-in for a hook must not look like what the code destructures.** A hydration that returned
+  `{:hydrated, e}` was read by the spec's own `{k, v}` clause as a keyword pair; a three-element tuple
+  fixed it. The same trap sits in any checker the law runs over the walk's output.
+- **One induction, a `Good` relation, and the three-way split per node.** `Good spec R` says the code's
+  answer `R` is the spec's answer built (ok), or the spec's refusal with its node built (error). Per
+  node, one lemma for the ok case and one per operand for the error case (`sb_bool_ok`, `_e1`, `_e2`),
+  each proved by `rw [f.eq_def]; simp [struct, Lynx.Term.getMapKeys, hl, hr, Erlang.maps.«update/3»,
+  Lynx.Term.mapPut]`. Everything else (decline/accept, `bare_free?`, `skeleton`) is stated over `Good`'s
+  shapes, so each later induction is a page, not a new proof.
+- **Use the generated equation theorems for an "otherwise" clause.** `f.eq_3 _ _ (fun k t h => hn k t h)`
+  rewrites a clause that carries negative side conditions. A `split` with `first | … | …` alternatives is
+  not safe there: an `exact … (by simp …)` that fails inside the second alternative reports its unsolved
+  goal as an error even though `first` moved on.
+- **Anonymous constructors swallow `by …; exact …`.** `exact ⟨r, hs, by rw [h]; exact foo⟩` leaves the
+  rewritten goal open; `refine ⟨r, hs, ?_⟩` then `rw [h]` then `exact foo` does not.
+- **Say which mutant survives.** Replacing the last `literal?/1` clause (`not (is_map(v) or is_tuple(v))`)
+  by `true` is not rejected: no tree in the domain reaches it, because maps and tuples are outside it. The
+  moduledoc names that edge; the mutant that makes every struct a literal is rejected at `lit_good`.
+
+
 ## Review checklist
 
 - [ ] Law text approved on its ticket before the proof was written
@@ -1189,4 +1221,5 @@ whole thing was an invariant and four small lemmas.
 - [ ] a postlude shared by two groups names only functions both reach (else split it)
 - [ ] a law over a list of any length states its answer with helpers recursed differently from the code, and its `requires:` names only the shape (canonical arguments make `===` structural for any value)
 - [ ] a law's hypotheses that another group proves are restated, and the link between the two groups is named as unproven
+- [ ] a hook the law passes in cannot be mistaken for a value the spec destructures, and a mutant the domain cannot reach is named in the moduledoc
 - [ ] a grouping or lookup over a map is a fold the law proves by an invariant over `mapLookup`, compared with `===`, not `Enum.group_by/3`
