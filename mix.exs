@@ -34,6 +34,8 @@ defmodule AshPlatform.MixProject do
 
   defp deps do
     [
+      # Test-only: the static checks behind test/serial_files_guard_test.exs.
+      {:scoped_env, github: "lukegalea/scoped_env", tag: "v0.1.0", only: :test, runtime: false},
       {:ash, "~> 3.34"},
       # Only the `laws` env compiles Lynx, and compiling it builds Lean. A default
       # `mix test` therefore needs no Lean toolchain: `MIX_ENV=laws mix test --only laws`
