@@ -12,16 +12,21 @@ defmodule AshPlatform.MixProject do
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
       description: """
-      The platform base resource and its grant model for Ash: ownership, provenance,
-      lifecycle, tenancy, audit and soft delete inherited by every resource, and an
-      additive union of grants whose checks never query. The package ships the base
-      builder, the checks and the actor context machinery; the host declares its base,
-      its context and its concrete resources.
+      Give every Ash resource in your app ownership, tenancy, audit, soft delete and
+      authorization from one base. Access is the sum of role grants, and policy checks never query.
       """,
       source_url: @source_url,
       deps: deps(),
       package: package(),
-      docs: [main: "readme", extras: ["README.md", "CHANGELOG.md"]]
+      docs: [
+        main: "readme",
+        extras: [
+          "README.md",
+          "documentation/privileges.md",
+          "documentation/development.md",
+          "CHANGELOG.md"
+        ]
+      ]
     ]
   end
 

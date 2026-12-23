@@ -1,0 +1,121 @@
+{
+  "status": {
+    "stage": "early",
+    "note": "0.1.0, git only, no release tag."
+  },
+  "spectrum": {
+    "rung": "declaration",
+    "note": "Authorization is data: grants are rows, and fixed rules read them. It calls no model."
+  },
+  "links": {
+    "domain_map": "https://github.com/lukegalea/ash_enterprise/blob/main/docs/DOMAIN-MAP.md",
+    "spectrum": "https://github.com/lukegalea/ash_enterprise/blob/main/docs/manifesto/08-models-observe-declarations-decide.md#the-spectrum"
+  },
+  "works_with": [
+    {
+      "package": "ash_postgres",
+      "enables": "The default data layer of every resource on the base.",
+      "evidence": "lib/ash_platform/resource.ex"
+    },
+    {
+      "package": "ash_events",
+      "enables": "Every write of an audited resource recorded in one event log.",
+      "evidence": "lib/ash_platform/resource.ex"
+    },
+    {
+      "package": "ash_archival",
+      "enables": "Soft delete on every resource.",
+      "evidence": "lib/ash_platform/resource.ex"
+    },
+    {
+      "package": "ash_state_machine",
+      "enables": "The lifecycle status driven by transition actions.",
+      "evidence": "lib/ash_platform/resource.ex"
+    },
+    {
+      "package": "ash_json_api",
+      "enables": "A JSON:API type for a resource that declares `api_type`.",
+      "evidence": "lib/ash_platform/resource.ex"
+    },
+    {
+      "package": "ash_graphql",
+      "enables": "A GraphQL type for a resource that declares `api_type`.",
+      "evidence": "lib/ash_platform/resource.ex"
+    },
+    {
+      "package": "ash_open_lineage",
+      "enables": "An OpenLineage event for each successful write, when the base names a transport.",
+      "evidence": "lib/ash_platform/resource.ex"
+    },
+    {
+      "package": "ash_strangler",
+      "enables": "Facade resources that give a vocabulary to the rows of one source resource.",
+      "evidence": "lib/ash_platform/resource.ex"
+    },
+    {
+      "package": "ash_authentication",
+      "enables": "Sign-in works on resources that carry the extension, through a narrow bypass.",
+      "evidence": "lib/ash_platform/security/policies.ex"
+    },
+    {
+      "package": "ash_bpmn",
+      "enables": "The process engine may act as the person, except on `human_only` and `machinery_only` actions.",
+      "evidence": "lib/ash_platform/security/policies.ex"
+    },
+    {
+      "package": "ash_decisions",
+      "enables": "The decision engine may act as the person, within the same limits.",
+      "evidence": "lib/ash_platform/security/policies.ex"
+    },
+    {
+      "package": "ash_cloak",
+      "enables": "The redaction change keeps cloaked columns in the log as ciphertext, so erasing a key erases them too.",
+      "evidence": "lib/ash_platform/audit/changes/redact_sensitive.ex"
+    }
+  ],
+  "surfaces": [
+    {
+      "name": "`use AshPlatform.Resource`",
+      "kind": "base resource, with the `platform` section",
+      "evidence": "lib/ash_platform/resource.ex"
+    },
+    {
+      "name": "`AshPlatform.Security.ActorContext`",
+      "kind": "everything a policy check reads, built once per request",
+      "evidence": "lib/ash_platform/security/actor_context.ex"
+    },
+    {
+      "name": "`AshPlatform.Security.Policies`",
+      "kind": "the grant union and its checks",
+      "evidence": "lib/ash_platform/security/policies.ex"
+    },
+    {
+      "name": "`AshPlatform.SystemActor`",
+      "kind": "catalogue of non-human actors",
+      "evidence": "lib/ash_platform/system_actor.ex"
+    },
+    {
+      "name": "`AshPlatform.Attribution`",
+      "kind": "work done on someone's behalf",
+      "evidence": "lib/ash_platform/attribution.ex"
+    },
+    {
+      "name": "`PrivilegeCatalogue`, `PrivilegedRoles`",
+      "kind": "derived privileges and privileged roles",
+      "evidence": "lib/ash_platform/security/privilege_catalogue.ex"
+    },
+    {
+      "name": "`AshPlatform.PrivilegeSync`",
+      "kind": "boot-time catalogue and grant sync",
+      "evidence": "lib/ash_platform/privilege_sync.ex"
+    }
+  ],
+  "example": "test/ash_platform/security/grants_test.exs",
+  "limits": [
+    "Your app supplies the resources the grants are read from (business units, teams, roles, privileges, shares), and the event log.",
+    "Grants only add. There is no deny rule for a row.",
+    "`secured_fields` guards reads only. A write to the column follows the row grant.",
+    "The package's own tests run on ETS with audit and soft delete off. ash_enterprise is where those paths run on Postgres.",
+    "No installer, no migrations and no admin screens."
+  ]
+}
