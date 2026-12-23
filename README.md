@@ -21,8 +21,7 @@ The package ships the machinery. Your app keeps its tables, domains and data lay
 defmodule MyApp.Resource do
   use AshPlatform.Resource,
     event_log: MyApp.Audit.EventLog,
-    audit_changes: [MyApp.Changes.StampCorrelation],
-    extensions: [AshAdmin.Resource]
+    audit_changes: [MyApp.Changes.StampCorrelation]
 end
 
 defmodule MyApp.SystemActor do
@@ -71,8 +70,8 @@ A resource that uses the host's base gets, without restating them:
 - **soft delete**;
 - **authorization**: a tenant boundary ahead of a union of grants.
 
-Each of these can be turned off on one resource (`audit?: false`, `archival?: false`, `lifecycle?: false`), so an
-opt-out is visible in that file. The `AshPlatform.Resource` moduledoc lists every option.
+Most of these can be turned off on one resource (`audit?: false`, `archival?: false`, `lifecycle?: false`,
+`tenant?: false`), so an opt-out is visible in that file. Provenance and the tenant boundary stay. The `AshPlatform.Resource` moduledoc lists every option.
 
 To keep `sensitive?` values out of that log, add the change
 `AshPlatform.Audit.Changes.RedactSensitive` to your event log resource's create action.

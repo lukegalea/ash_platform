@@ -70,7 +70,7 @@ defmodule AshPlatform.MixProject do
       maintainers: ["Luke Galea"],
       licenses: ["MIT"],
       links: %{"GitHub" => @source_url},
-      files: ~w(lib .formatter.exs mix.exs README.md LICENSE usage-rules.md CHANGELOG.md)
+      files: ~w(lib .formatter.exs mix.exs README.md LICENSE usage-rules.md CHANGELOG.md documentation)
     ]
   end
 end
