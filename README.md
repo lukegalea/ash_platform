@@ -156,6 +156,8 @@ end
 
 <!-- package-card:journeys:start -->
 
+- [Work with the old system's people](https://github.com/lukegalea/ash_enterprise/blob/main/docs/journeys/en/work_with_the_old_systems_people.md)
+
 A worked example that CI runs: [`test/ash_platform/security/grants_test.exs`](test/ash_platform/security/grants_test.exs).
 
 <!-- package-card:journeys:end -->
