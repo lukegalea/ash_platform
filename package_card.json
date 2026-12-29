@@ -105,6 +105,11 @@
       "evidence": "lib/ash_platform/security/privilege_catalogue.ex"
     },
     {
+      "name": "`AshPlatform.Library`",
+      "kind": "fragments for nominating, reviewing and offering exact versions",
+      "evidence": "lib/ash_platform/library.ex"
+    },
+    {
       "name": "`AshPlatform.PrivilegeSync`",
       "kind": "boot-time catalogue and grant sync",
       "evidence": "lib/ash_platform/privilege_sync.ex"
@@ -119,9 +124,10 @@
   "example": "test/ash_platform/security/grants_test.exs",
   "limits": [
     "Your app supplies the resources the grants are read from (business units, teams, roles, privileges, shares), and the event log.",
+    "The Library recommends versions. It never grants the right to use one, and it works within one tenant.",
     "Grants only add. There is no deny rule for a row.",
     "`secured_fields` guards reads only. A write to the column follows the row grant.",
-    "The package's own tests run on ETS with audit and soft delete off. ash_enterprise is where those paths run on Postgres.",
+    "The package's own tests run with audit and soft delete off, on ETS except for the Library. ash_enterprise is where those paths run on Postgres.",
     "No installer, no migrations and no admin screens."
   ]
 }

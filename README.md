@@ -88,6 +88,13 @@ Every check reads an actor context computed once per request (`AshPlatform.Secur
 team ids, business-unit subtrees, the grant map, the shared-record sets. A check never
 queries.
 
+## The Library
+
+`AshPlatform.Library` is a pair of resource fragments. A person nominates one exact version of something your app
+already keeps, a second person reviews it, and it is offered to others until somebody withdraws it. An offer names the
+version and pins everything it uses. It holds no copy, and it gives nobody the right to run anything. See the
+[`AshPlatform.Library`](lib/ash_platform/library.ex) moduledoc.
+
 ## Installation
 
 Use it from git. It has no release tag.
@@ -107,8 +114,9 @@ def deps do
 end
 ```
 
-- **Elixir** 1.18 or later, and Ash 3.34 or later.
-- The package depends only on `ash` and `spark`. `ash_postgres` is the default data layer. You can pass another
+- **Elixir** 1.18 or later, and Ash 3.36.1 or later.
+- The package depends only on `ash` and `spark`. `ash_state_machine` is optional, and the Library fragments need it.
+  `ash_postgres` is the default data layer. You can pass another
   `data_layer:`.
 - `ash_events` is needed while any resource is audited, and then the base must name an `:event_log`. ash_enterprise
   uses a [fork of ash_events](https://github.com/lukegalea/ash_events/tree/main-no-rollback), for audited temporal
@@ -124,7 +132,7 @@ end
 | `ash_postgres` | The default data layer of every resource on the base. | joined by the host, or by the other package | [code](lib/ash_platform/resource.ex) |
 | `ash_events` | Every write of an audited resource recorded in one event log. | joined by the host, or by the other package | [code](lib/ash_platform/resource.ex) |
 | `ash_archival` | Soft delete on every resource. | joined by the host, or by the other package | [code](lib/ash_platform/resource.ex) |
-| `ash_state_machine` | The lifecycle status driven by transition actions. | development and tests | [code](lib/ash_platform/resource.ex) |
+| `ash_state_machine` | The lifecycle status driven by transition actions. | optional dependency | [code](lib/ash_platform/resource.ex) |
 | `ash_json_api` | A JSON:API type for a resource that declares `api_type`. | joined by the host, or by the other package | [code](lib/ash_platform/resource.ex) |
 | `ash_graphql` | A GraphQL type for a resource that declares `api_type`. | joined by the host, or by the other package | [code](lib/ash_platform/resource.ex) |
 | `ash_open_lineage` | An OpenLineage event for each successful write, when the base names a transport. | joined by the host, or by the other package | [code](lib/ash_platform/resource.ex) |
@@ -148,6 +156,7 @@ end
 | [`AshPlatform.SystemActor`](lib/ash_platform/system_actor.ex) | catalogue of non-human actors |
 | [`AshPlatform.Attribution`](lib/ash_platform/attribution.ex) | work done on someone's behalf |
 | [`PrivilegeCatalogue`, `PrivilegedRoles`](lib/ash_platform/security/privilege_catalogue.ex) | derived privileges and privileged roles |
+| [`AshPlatform.Library`](lib/ash_platform/library.ex) | fragments for nominating, reviewing and offering exact versions |
 | [`AshPlatform.PrivilegeSync`](lib/ash_platform/privilege_sync.ex) | boot-time catalogue and grant sync |
 
 <!-- package-card:surfaces:end -->
@@ -167,9 +176,10 @@ A worked example that CI runs: [`test/ash_platform/security/grants_test.exs`](te
 <!-- package-card:limits:start -->
 
 - Your app supplies the resources the grants are read from (business units, teams, roles, privileges, shares), and the event log.
+- The Library recommends versions. It never grants the right to use one, and it works within one tenant.
 - Grants only add. There is no deny rule for a row.
 - `secured_fields` guards reads only. A write to the column follows the row grant.
-- The package's own tests run on ETS with audit and soft delete off. ash_enterprise is where those paths run on Postgres.
+- The package's own tests run with audit and soft delete off, on ETS except for the Library. ash_enterprise is where those paths run on Postgres.
 - No installer, no migrations and no admin screens.
 
 <!-- package-card:limits:end -->
