@@ -14,7 +14,7 @@ defmodule AshPlatform.Library.Offer.Changes.Offer do
            :ok <- Nomination.Info.unchanged(nomination, opts) do
         changeset
         |> Act.stamp(:offered, who)
-        |> Act.put(Map.take(nomination, [:kind, :key, :version, :content_hash, :dependencies]))
+        |> Act.put(Map.take(nomination, [:type, :key, :version, :content_hash, :dependencies]))
       end
     end)
   end

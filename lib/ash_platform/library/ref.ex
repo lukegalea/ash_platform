@@ -1,21 +1,22 @@
 defmodule AshPlatform.Library.Ref do
   @moduledoc """
-  An exact reference to one version of an artifact: its kind, key, version and content hash.
+  An exact reference to one version of an artifact: its type, key, version and content hash.
 
   All four are required. A reference with no version or no hash names whatever is there when
-  it is read, so `new/1` refuses it. Kinds and versions are kept as strings, so a reference
+  it is read, so `new/1` refuses it. Types and versions are kept as strings, so a reference
   reads the same before and after it is stored.
 
-  This is the seam for an exact reference from `ash_versions`: when that package has one, a
-  host's `AshPlatform.Library.Resolver` converts it here.
+  The fields and the stored form are those of an `ash_versions` reference, so a host whose
+  versions are in that registry can pass one through. There a version or a hash may be missing.
+  Here neither may.
   """
 
-  @fields [:kind, :key, :version, :content_hash]
+  @fields [:type, :key, :version, :content_hash]
   @enforce_keys @fields
   defstruct @fields
 
   @type t :: %__MODULE__{
-          kind: String.t(),
+          type: String.t(),
           key: String.t(),
           version: String.t(),
           content_hash: String.t()

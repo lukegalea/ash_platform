@@ -2,16 +2,27 @@ defmodule AshPlatform.Library.Resolver do
   @moduledoc """
   How the host looks up the version a reference names.
 
-  `resolve/2` finds the version by kind, key and version, reads it as the caller (`opts` holds
+  `resolve/2` finds the version by type, key and version, reads it as the caller (`opts` holds
   the `:actor` and `:tenant` of the act) and answers with what is there now:
 
     * `:content_hash`: the version's own hash, not the one in the reference;
-    * `:dependencies`: what the version uses, each with `:kind`, `:key`, `:version` and
+    * `:dependencies`: what the version uses, each with `:type`, `:key`, `:version` and
       `:content_hash`. `[]` says it uses nothing. Leave the key out, or answer `nil`, when the
       host cannot tell: that refuses the act.
 
+  List a dependency even when it is not pinned, not readable or not found: leaving it out would
+  say the version does not use it. One with no version or hash is refused as it is, and the
+  others are when they are looked up in turn.
+
   Answer `{:error, reason}` for a version that does not exist, that the caller may not read, or
-  of a kind the host does not offer. The caller sees the same message for each.
+  of a type the host does not offer. The caller sees the same message for each.
+
+  ## With an `ash_versions` registry
+
+  Only a lookup that found the version and confirmed its hash is `{:ok, _}` here. One it could
+  not verify is an error. Pass on the references it lists as dependencies whatever their status,
+  and answer `nil` when the type declares none or the listing failed. A type that is not in the
+  registry is the host's to look up or refuse.
   """
 
   alias AshPlatform.Library.Ref
@@ -75,5 +86,5 @@ defmodule AshPlatform.Library.Resolver do
   end
 
   defp label(field), do: field |> to_string() |> String.replace("_", " ")
-  defp name(ref), do: "#{ref.kind} #{ref.key} version #{ref.version}"
+  defp name(ref), do: "#{ref.type} #{ref.key} version #{ref.version}"
 end

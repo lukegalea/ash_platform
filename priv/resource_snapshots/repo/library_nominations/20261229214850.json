@@ -141,7 +141,7 @@
       "references": null,
       "scale": null,
       "size": null,
-      "source": "kind",
+      "source": "type",
       "type": "text"
     },
     {
@@ -322,7 +322,7 @@
   "custom_indexes": [],
   "custom_statements": [],
   "has_create_action": true,
-  "hash": "E537CC14CE530A8FFEB7A840449CDA3827731080287EC000D646CF589BD49E20",
+  "hash": "9E16726CBB51521C46EF6DEFF3D963376146902E02AEA79D60A56F282C330558",
   "identities": [],
   "multitenancy": {
     "attribute": "organization_id",

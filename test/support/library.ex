@@ -54,7 +54,7 @@ defmodule AshPlatform.Test.Library.Versions do
   require Ash.Query
 
   @impl true
-  def resolve(%{kind: "rule"} = ref, opts) do
+  def resolve(%{type: "rule"} = ref, opts) do
     AshPlatform.Test.Library.Rule
     |> Ash.Query.for_read(:read, %{}, opts)
     |> Ash.Query.filter(key == ^ref.key and number == ^String.to_integer(ref.version))

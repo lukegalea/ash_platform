@@ -72,7 +72,7 @@ if Code.ensure_loaded?(AshStateMachine) do
 
       attribute :nomination_id, :uuid, allow_nil?: false, public?: true
 
-      attribute :kind, :string, allow_nil?: false, public?: true
+      attribute :type, :string, allow_nil?: false, public?: true
       attribute :key, :string, allow_nil?: false, public?: true
       attribute :version, :string, allow_nil?: false, public?: true
       attribute :content_hash, :string, allow_nil?: false, public?: true

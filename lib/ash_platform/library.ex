@@ -13,7 +13,7 @@ defmodule AshPlatform.Library do
 
   ## What always holds
 
-    * A row names a version by kind, key, version and content hash, and never copies it.
+    * A row names a version by type, key, version and content hash, and never copies it.
     * Everything the version uses is pinned the same way, and so is what that uses. What cannot
       be looked up, or does not say what it uses, is refused.
     * Nobody reviews a nomination they had a hand in, for themselves or for someone else.

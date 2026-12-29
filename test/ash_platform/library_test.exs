@@ -10,7 +10,7 @@ defmodule AshPlatform.LibraryTest do
   import Ash.Signals.Test
 
   alias AshPlatform.{Attribution, Test}
-  alias AshPlatform.Library.Signals
+  alias AshPlatform.Library.{Ref, Signals}
   alias AshPlatform.Security.ActorContext
   alias AshPlatform.Test.Library.{Entry, Nomination, Offer, Rule}
 
@@ -88,7 +88,7 @@ defmodule AshPlatform.LibraryTest do
   end
 
   defp ref(rule),
-    do: %{kind: "rule", key: rule.key, version: "#{rule.number}", content_hash: rule.sha256}
+    do: %{type: "rule", key: rule.key, version: "#{rule.number}", content_hash: rule.sha256}
 
   defp nominate(rule, actor, org, attrs \\ %{}) do
     input =
@@ -167,10 +167,10 @@ defmodule AshPlatform.LibraryTest do
 
     assert nomination.state == :nominated
     assert nomination.nominated_by_id == nominator.id
-    assert Map.take(nomination, [:kind, :key, :version, :content_hash]) == reference
+    assert Map.take(nomination, [:type, :key, :version, :content_hash]) == reference
 
     assert nomination.dependencies == [
-             %{"kind" => "rule", "key" => part.key, "version" => "1", "content_hash" => @hash}
+             %{"type" => "rule", "key" => part.key, "version" => "1", "content_hash" => @hash}
            ]
 
     {:ok, nomination} =
@@ -186,7 +186,7 @@ defmodule AshPlatform.LibraryTest do
         offer(nomination, publisher, org)
       end)
 
-    assert Map.take(offer, [:kind, :key, :version, :content_hash]) == reference
+    assert Map.take(offer, [:type, :key, :version, :content_hash]) == reference
     assert offer.dependencies == nomination.dependencies
 
     {:ok, offer} =
@@ -310,12 +310,25 @@ defmodule AshPlatform.LibraryTest do
   end
 
   describe "what may be nominated" do
+    test "a reference is stored as the four strings, and nothing less is one" do
+      full = %{type: :rule, key: "k", version: 3, content_hash: @hash}
+      {:ok, ref} = Ref.new(full)
+      stored = %{"type" => "rule", "key" => "k", "version" => "3", "content_hash" => @hash}
+
+      assert Ref.to_map(ref) == stored
+      assert Ref.new(stored) == {:ok, ref}
+      assert Ref.new(%{full | version: nil}) == {:error, [:version]}
+      assert Ref.new(Map.delete(full, :content_hash)) == {:error, [:content_hash]}
+      assert {:error, _} = Ref.new(%{reference: stored, status: :unpinned})
+      assert {:error, _} = Ref.new(nil)
+    end
+
     test "every part of the reference and the evidence is required", context do
       %{org: org, nominator: nominator} = context
       rule = rule!(org)
 
       for field <- [
-            :kind,
+            :type,
             :key,
             :version,
             :content_hash,
@@ -328,14 +341,14 @@ defmodule AshPlatform.LibraryTest do
       end
     end
 
-    test "a version that is unknown, unreadable, of no offered kind or not that content",
+    test "a version that is unknown, unreadable, of no offered type or not that content",
          context do
       %{org: org, unit: unit, nominator: nominator} = context
       rule = rule!(org)
       blind = person!(org, unit, [{Nomination, :create}, {Nomination, :read}])
 
       assert says(nominate(rule, nominator, org, %{version: "2"})) =~ "was not found"
-      assert says(nominate(rule, nominator, org, %{kind: "poem"})) =~ "was not found"
+      assert says(nominate(rule, nominator, org, %{type: "poem"})) =~ "was not found"
       assert says(nominate(rule, blind, org)) =~ "was not found"
 
       assert says(nominate(rule, nominator, org, %{content_hash: @other_hash})) =~

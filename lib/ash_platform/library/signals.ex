@@ -14,7 +14,7 @@ defmodule AshPlatform.Library.Signals do
   signals do
     signal :nominated do
       argument :nomination_id, :uuid, allow_nil?: false
-      argument :kind, :string, allow_nil?: false
+      argument :type, :string, allow_nil?: false
       argument :key, :string, allow_nil?: false
       argument :version, :string, allow_nil?: false
       argument :content_hash, :string, allow_nil?: false
@@ -23,7 +23,7 @@ defmodule AshPlatform.Library.Signals do
     signal :reviewed do
       argument :nomination_id, :uuid, allow_nil?: false
       argument :outcome, :atom, allow_nil?: false, constraints: [one_of: [:accepted, :declined]]
-      argument :kind, :string, allow_nil?: false
+      argument :type, :string, allow_nil?: false
       argument :key, :string, allow_nil?: false
       argument :version, :string, allow_nil?: false
       argument :content_hash, :string, allow_nil?: false
@@ -32,7 +32,7 @@ defmodule AshPlatform.Library.Signals do
     signal :offered do
       argument :offer_id, :uuid, allow_nil?: false
       argument :nomination_id, :uuid, allow_nil?: false
-      argument :kind, :string, allow_nil?: false
+      argument :type, :string, allow_nil?: false
       argument :key, :string, allow_nil?: false
       argument :version, :string, allow_nil?: false
       argument :content_hash, :string, allow_nil?: false
@@ -41,7 +41,7 @@ defmodule AshPlatform.Library.Signals do
     signal :withdrawn do
       argument :offer_id, :uuid, allow_nil?: false
       argument :nomination_id, :uuid, allow_nil?: false
-      argument :kind, :string, allow_nil?: false
+      argument :type, :string, allow_nil?: false
       argument :key, :string, allow_nil?: false
       argument :version, :string, allow_nil?: false
       argument :content_hash, :string, allow_nil?: false

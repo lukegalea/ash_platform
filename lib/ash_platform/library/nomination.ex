@@ -19,7 +19,7 @@ if Code.ensure_loaded?(AshStateMachine) do
 
     ## Actions
 
-      * `nominate` (create): names a version by kind, key, version and content hash, with when to
+      * `nominate` (create): names a version by type, key, version and content hash, with when to
         use it (`purpose`), the test that shows it working (`positive_case`) and a case where it
         must not be used (`negative_case`). Records everything the version uses.
       * `review` (update): `accepted` or `declined`, with a note. Only from `nominated`, and never
@@ -52,7 +52,7 @@ if Code.ensure_loaded?(AshStateMachine) do
 
       create :nominate do
         accept [
-          :kind,
+          :type,
           :key,
           :version,
           :content_hash,
@@ -85,7 +85,7 @@ if Code.ensure_loaded?(AshStateMachine) do
     attributes do
       uuid_v7_primary_key :id
 
-      attribute :kind, :string, allow_nil?: false, public?: true
+      attribute :type, :string, allow_nil?: false, public?: true
       attribute :key, :string, allow_nil?: false, public?: true
       attribute :version, :string, allow_nil?: false, public?: true
       attribute :content_hash, :string, allow_nil?: false, public?: true

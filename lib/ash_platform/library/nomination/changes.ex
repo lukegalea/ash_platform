@@ -21,7 +21,7 @@ defmodule AshPlatform.Library.Nomination.Changes.Nominate do
 
   defp named(changeset) do
     with {:error, _missing} <- Ref.new(changeset.attributes),
-         do: {:error, "a nomination names a kind, key, version and content hash"}
+         do: {:error, "a nomination names a type, key, version and content hash"}
   end
 end
 

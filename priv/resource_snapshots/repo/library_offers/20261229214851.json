@@ -153,7 +153,7 @@
       "references": null,
       "scale": null,
       "size": null,
-      "source": "kind",
+      "source": "type",
       "type": "text"
     },
     {
@@ -310,7 +310,7 @@
   "custom_indexes": [],
   "custom_statements": [],
   "has_create_action": true,
-  "hash": "AE2B3ACEA18CD6AE8EDA4EE201C9D0DF3063418992A8E82DB90A102326C9C04B",
+  "hash": "156EFB3CB754D7EED187F4A4A26F17814ACA556821AFA50F8D54C842EE80EA13",
   "identities": [
     {
       "all_tenants?": false,

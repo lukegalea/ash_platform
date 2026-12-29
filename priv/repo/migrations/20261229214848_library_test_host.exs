@@ -35,7 +35,7 @@ defmodule AshPlatform.Test.Repo.Migrations.LibraryTestHost do
       )
 
       add(:id, :uuid, null: false, default: fragment("uuid_generate_v7()"), primary_key: true)
-      add(:kind, :text, null: false)
+      add(:type, :text, null: false)
       add(:key, :text, null: false)
       add(:version, :text, null: false)
       add(:content_hash, :text, null: false)
@@ -74,7 +74,7 @@ defmodule AshPlatform.Test.Repo.Migrations.LibraryTestHost do
 
       add(:id, :uuid, null: false, default: fragment("uuid_generate_v7()"), primary_key: true)
       add(:nomination_id, :uuid, null: false)
-      add(:kind, :text, null: false)
+      add(:type, :text, null: false)
       add(:key, :text, null: false)
       add(:version, :text, null: false)
       add(:content_hash, :text, null: false)
