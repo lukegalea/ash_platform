@@ -4,6 +4,11 @@
 inside the project: `devenv shell -- mix test`, or `direnv allow` once to load it in every
 terminal. `.tool-versions` names the same versions for mise or asdf.
 
+The Library's tests (`test/ash_platform/library_test.exs`) need Postgres 16 or later. They read
+`DB_HOST`, `PGPORT`, `DB_USER` and `DB_PASSWORD`, and create and migrate the database
+`ash_platform_test` themselves. No other test needs one. After changing a Library fragment or
+its test host, run `MIX_ENV=test mix ash.codegen <name>`.
+
 Agent tooling comes from the [elixir-workbench](https://github.com/lukegalea/omp-elixir-workbench)
 plugin, which runs the Expert language server and serena inside that environment.
 Claude Code offers to install it when you trust the folder (`.claude/settings.json`). omp

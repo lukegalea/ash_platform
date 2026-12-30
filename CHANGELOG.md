@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `AshPlatform.Library`: fragments for nominating one exact version, having a second person
+  review it, offering it and withdrawing the offer, with the signals each act emits. The host
+  supplies the resources, tenancy, grants and a `AshPlatform.Library.Resolver`. Needs
+  `ash_state_machine`, now an optional dependency.
+- Ash 3.36.1 or later is required, for signals.
 - **Breaking, a change of contract:** an actor context that cannot be read is not built. A
   read that failed was logged and counted as no rows, so a person whose roles could not be
   read got the context of somebody with none. `AshPlatform.Security.ActorContext.build/3`,

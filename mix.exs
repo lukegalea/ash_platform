@@ -41,7 +41,8 @@ defmodule AshPlatform.MixProject do
     [
       # Test-only: the static checks behind test/serial_files_guard_test.exs.
       {:scoped_env, github: "lukegalea/scoped_env", tag: "v0.2.0", only: :test, runtime: false},
-      {:ash, "~> 3.34"},
+      # 3.36.1: signals, which the Library emits.
+      {:ash, "~> 3.36 and >= 3.36.1"},
       # Only the `laws` env compiles Lynx, and compiling it builds Lean. A default
       # `mix test` therefore needs no Lean toolchain: `MIX_ENV=laws mix test --only laws`
       # is the proof run, and CI's `laws` job is where it happens.
@@ -56,8 +57,11 @@ defmodule AshPlatform.MixProject do
       {:lynx,
        github: "lukegalea/lynx", ref: "f11333dc13ffae205d997066a0b67ff7e12f6624", only: :laws},
       {:spark, "~> 2.0"},
-      # Test resources drive the lifecycle with it; a host brings its own.
-      {:ash_state_machine, "~> 0.2", only: [:dev, :test]},
+      # A host brings its own. The Library fragments compile only where it is present, so it
+      # is optional rather than required.
+      {:ash_state_machine, "~> 0.2", optional: true},
+      # The Library's test host: its races, rollbacks and unique offer need a real database.
+      {:ash_postgres, "~> 2.15", only: :test},
       {:picosat_elixir, "~> 0.2", only: [:dev, :test]},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       # Required by Spark.Formatter, which formats the DSL blocks.

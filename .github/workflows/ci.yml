@@ -42,6 +42,19 @@ jobs:
     needs: route
     if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
+    services:
+      # The Library's tests; they create and migrate the database themselves.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@v4
       - uses: erlef/setup-beam@v1
@@ -58,6 +71,7 @@ jobs:
       - run: mix deps.get
       # The static checks, the list the pre-push hook runs.
       - run: scripts/pre-ci
+      - run: mix ash.codegen --check
       - run: mix test
 
   # Non-blocking until the laws are a routine part of changing this package: a Lean or
