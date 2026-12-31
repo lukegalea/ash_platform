@@ -57,6 +57,8 @@ jobs:
           - 5432:5432
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the usage rules check compares with the base branch
       - uses: erlef/setup-beam@v1
         with:
           elixir-version: "1.18"

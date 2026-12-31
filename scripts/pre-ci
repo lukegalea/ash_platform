@@ -19,12 +19,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export MIX_ENV=test
 
-all=(format compile licences)
-push=(format compile licences)
+all=(format usage-rules compile licences)
+push=(format usage-rules compile licences)
 
 step() {
   case "$1" in
     format) mix format --check-formatted ;;
+    # A module or task the usage rules name must exist, and a change to what lib/
+    # offers its callers comes with a change to usage-rules.md, or a commit
+    # trailer saying why not. A copy of lukegalea/ci-kit usage-rules-check: fix it there.
+    usage-rules) scripts/check-usage-rules ;;
     compile) mix compile --warnings-as-errors ;;
     # The package depends on no restricted-licence package.
     licences) ! grep -E '"(ash_judgments|ash_planning)"' mix.lock ;;
