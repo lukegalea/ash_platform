@@ -389,6 +389,27 @@ Three recurring shapes:
   cyclic simp set (`ByteArray.empty` together with the size lemmas) loops: keep
   `ByteArray.empty` out and prove a `have : (…).size = 0 := by decide` instead.
 
+- **`simp` does not normalize lemma-LHS arithmetic.** A lemma stated at depth `(dm + 16) + 14`
+  never matches a goal that says `dm + 30`: the terms are equal, not syntactically. Bridge
+  first — `rw [show dm + 30 = (dm + 16) + 14 from by omega]` (and the same for the
+  `lens_bridge (dm + 18)` form) — then run the big `simp`. Each branch has its own bridge.
+- **An eval lemma that takes the compared value as a hypothesis (the `hcmp` form).** State
+  `eval/2 … = .ok vres` with `hcmp : compare/3 op vl vr = .ok vres` as an argument and keep
+  `compare/3`'s unfolding OUT of the `simp` list: every call site supplies the compare fact
+  instead of re-deriving it inside the simp. This is what makes the two-evaluator laws
+  assemble from per-shape truth tables.
+- **Generalize a canonical lemma over `Term`, not over `String`.** `canon_encT` at
+  `(t : Term)` lets the atom callers pass `Term.atom s` directly; a `String` statement forces
+  a coercion at every call.
+- **The law runner calls the proof with each `Canonical` proof.** The `proof:` block reads
+  `exact <Module>.<law>_law t canonical_t canonical_m canonical_ms requires`, so the
+  theorem takes `(t : Term) (canonical_t : Canonical t) {m : Term} (canonical_m : Canonical m)
+  {ms : Term} (canonical_ms : Canonical ms) (requires : …)` — the terms after the first are
+  **implicit**, inferred from their `Canonical` proofs. The postlude also needs
+  `public import LensCommon` / `public import Scalar` (with `open Elixir.AshStrangler.Scalar`
+  and `open Elixir.AshStrangler.LensRT`), and the law module's `postlude([...])` must list the
+  dependency postludes in build order before its own.
+
 ## Proving through a text layer (hex, base encodings)
 
 What a hex round trip needed, in the order it was learned. Each is a lemma that was
@@ -927,6 +948,13 @@ the beam/postgres containers, then `mix deps.get`, apply the runner patch and
 path, so `git apply` **inside the container** fails (apply on the host); and
 `docker exec bash -lc` resets `PATH`, losing `lake` (use `bash -c` with `PATH=/elan/bin:$PATH`).
 A long container job must be started with `docker exec -d … > log` or it dies with the tool call.
+
+- **The scratch tree can be lost mid-project, not only at a reboot.** A wipe of `/tmp` took an
+  uncommitted law module and a 2,400-line scratch proof after ~90 verified compiles. Commit
+  every verified compile as a checkpoint (`scratch/Tdp-cNN.lean`, one per `DONE rc=0`) and push
+  it; keep `/tmp` snapshots too (`/tmp/s15/snap/Tdp-cNN.lean`). Rebuild from commit history
+  when the scratch is gone, and delete `scratch/` before the laws PR. Never commit a checkpoint
+  that still has a `sorry`: revert to the last clean one instead.
 
 A token without the `workflow` scope cannot push a change to `.github/workflows/*`: the push
 is rejected as a whole, so keep workflow edits out of a law branch and hand them over as a diff.
