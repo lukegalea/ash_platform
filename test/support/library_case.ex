@@ -1,6 +1,6 @@
 defmodule AshPlatform.LibraryCase do
   @moduledoc """
-  Tests that use the Library's test host, on Postgres. Only these need a database: the repo
+  Tests that use a test host on Postgres: the Library's, or `AshPlatform.Test.LiveRows`. Only these need a database: the repo
   starts, and its database is created and migrated, when the first of them runs.
   """
 

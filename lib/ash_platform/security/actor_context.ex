@@ -48,7 +48,10 @@ defmodule AshPlatform.Security.ActorContext do
       has `role_id`, `scoping_business_unit_id` and `valid_until`; a role privilege has
       `role_id`, `depth` and a `privilege` relationship with `resource_name` and
       `access_right`; an access grant has `principal_id`, `resource_name`, `record_id`,
-      `rights_mask` and `inherited_rights_mask`.
+      `rights_mask` and `inherited_rights_mask`. The memberships have a `team`
+      relationship and the role privileges a `role` relationship, which is how the
+      context sees whether the team or the role is deleted ("Live rows only" below);
+      building raises without them.
     * `:owner_only` — `{module, function}` answering, for a resource's name, whether
       only its owner may reach a row of it: hierarchy security never reaches such a
       resource (`AshPlatform.Security.Checks.HierarchyGrant`). Default: none is.
@@ -56,8 +59,8 @@ defmodule AshPlatform.Security.ActorContext do
       hierarchy security (`AshPlatform.Security.Hierarchy`). Needed only when it is on.
     * `:hierarchy` — `{app, key}` of the host's hierarchy security config. Default: off.
     * `:automation_role` — the host resource holding an automation principal's role rows
-      (`principal`, `role_id`, `scoping_business_unit_id`). Turns on automation
-      principals (below).
+      (`principal`, `role_id`, `scoping_business_unit_id`, and `valid_until` if it has
+      one). Turns on automation principals (below).
     * `:automation_principal` — the host's automation principal struct: it carries its
       own context under the attach key, or resolves to one that grants nothing.
     * `:fields` — extra struct fields the host fills in `extend/3`, as `[name: default]`.
@@ -69,6 +72,37 @@ defmodule AshPlatform.Security.ActorContext do
   The host may define `extend/3` (`extend(context, user, opts)`), called once a person's
   context is built in a tenant, to fill its own `:fields` (one more read each, never in a
   check). Its default returns the context unchanged.
+
+  ## Live rows only
+
+  The actor context reads live roles, teams and assignments only. A row is deleted when its
+  resource has an `archived_at` and it is set, whatever the resource's own reads hide.
+
+  | Row | In the context when |
+  |---|---|
+  | role | it is not deleted, for a person, a team and an automation principal alike |
+  | role privilege, share | it is not deleted |
+  | role assignment (person, team, automation principal) | it is not deleted, and `valid_until` is unset or later than now |
+  | team membership | neither it nor its team is deleted |
+  | business unit | it is not deleted: a `:local` or `:deep` grant scoped to a deleted unit reaches no unit. `:basic` and `:global` name no unit, so they stay |
+
+  When these resources are tenant-scoped, a role, a team or a unit is also one of the
+  tenant's own: another tenant's row reads as one that is not there.
+
+  There is no start date: an assignment counts from the moment its row exists.
+
+  Deleting a role or a team leaves its assignments and memberships where they are. Restoring
+  it makes them count again, for everyone who still has one, so a restore is a grant of
+  authority: declare it in `changes_authority:` and revoke first what should not come back.
+
+  Nothing here keeps a last administrator. A tenant that deletes the only role that
+  administers it has nobody left who may restore it or assign another; a system actor still
+  can, because its authority comes from no role. Refuse that delete in the host's role
+  resource if it should not happen.
+
+  A context is not cached by this package: it lives on the actor it was attached to, so a
+  delete counts from the next context built. A host that holds an actor for longer than a
+  request (a LiveView, a session) builds the context again.
 
   ## When it cannot be read
 
@@ -112,6 +146,8 @@ defmodule AshPlatform.Security.ActorContext do
   """
 
   require Ash.Query
+
+  import Ash.Expr, only: [expr: 1]
 
   alias AshPlatform.Security.AccessRight
   alias AshPlatform.Security.ActorContext.Unavailable
@@ -446,9 +482,8 @@ defmodule AshPlatform.Security.ActorContext do
       mod.__sources__()
       |> Map.fetch!(:automation_role)
       |> Ash.Query.filter(principal == ^name)
-      |> Ash.Query.select([:role_id, :scoping_business_unit_id])
-      |> read_all(tenant)
-      |> Enum.map(&{&1.role_id, &1.scoping_business_unit_id})
+      |> in_force_if_it_ends(DateTime.utc_now())
+      |> read_assignments(mod, tenant)
 
     struct(mod,
       automation: name,
@@ -516,6 +551,7 @@ defmodule AshPlatform.Security.ActorContext do
     |> Map.fetch!(:business_unit)
     |> Ash.Query.filter(id == ^business_unit_id)
     |> Ash.Query.select([:organization_id])
+    |> live()
     # No tenant to scope by: resolving the tenant is the point of the query.
     |> read_one(nil)
     |> case do
@@ -537,24 +573,56 @@ defmodule AshPlatform.Security.ActorContext do
     |> Ash.Query.filter(user_id == ^user_id)
     |> active_teams(membership)
     |> Ash.Query.select([:team_id])
-    |> read_all(tenant)
+    |> read_live(tenant)
     |> Enum.map(& &1.team_id)
   end
 
   @doc false
-  # Also read by `AshPlatform.Security.PrivilegedRoles.holder_ids/2`, which counts who
-  # holds a role exactly as the context does.
+  # Also read by `AshPlatform.Security.PrivilegedRoles.holder_ids/2` and
+  # `AshPlatform.Security.Hierarchy`, so a team is nobody's in all three while it is archived.
   def active_teams(query, membership) do
-    team = Ash.Resource.Info.relationship(membership, :team)
-
-    if team && Ash.Resource.Info.attribute(team.destination, :archived_at),
+    if archivable?(related!(membership, :team)),
       do: Ash.Query.filter(query, exists(team, is_nil(archived_at))),
       else: query
   end
 
+  # The same for a role: archived, it keeps its privileges and assignments, and grants none.
+  # Asked of the role privileges, the one read every kind of assignment goes through.
+  defp active_roles(query, role_privilege) do
+    if archivable?(related!(role_privilege, :role)),
+      do: Ash.Query.filter(query, exists(role, is_nil(archived_at))),
+      else: query
+  end
+
+  # Refused rather than skipped: without the relationship a deleted role or team could not
+  # be told from a live one.
+  defp related!(resource, name) do
+    case Ash.Resource.Info.relationship(resource, name) do
+      %{destination: destination} ->
+        destination
+
+      nil ->
+        raise ArgumentError,
+              "#{inspect(resource)} needs a `#{name}` relationship: the actor context reads " <>
+                "through it whether the #{name} is deleted"
+    end
+  end
+
+  defp archivable?(resource),
+    do: not is_nil(Ash.Resource.Info.attribute(resource, :archived_at))
+
+  @doc false
+  # Archived rows are left out here and not only by the resource's own read, which a host
+  # may have exempted.
+  def live(%Ash.Query{resource: resource} = query) do
+    if archivable?(resource), do: Ash.Query.filter(query, is_nil(archived_at)), else: query
+  end
+
+  @doc false
+  def read_live(query, tenant), do: query |> live() |> read_all(tenant)
+
   # Direct roles plus roles held through teams, each with the business unit the grant is
-  # scoped to. One query per source rather than per role. A grant counts while
-  # `valid_until` is unset or later than `now`: at the instant itself it is already gone.
+  # scoped to. One query per source rather than per role.
   defp load_role_assignments(_mod, nil, _team_ids, _tenant, _now), do: []
 
   defp load_role_assignments(mod, user_id, team_ids, tenant, now) do
@@ -563,9 +631,9 @@ defmodule AshPlatform.Security.ActorContext do
     direct =
       sources
       |> Map.fetch!(:user_role)
-      |> Ash.Query.filter(user_id == ^user_id and (is_nil(valid_until) or valid_until > ^now))
-      |> Ash.Query.select([:role_id, :scoping_business_unit_id])
-      |> read_all(tenant)
+      |> Ash.Query.filter(user_id == ^user_id)
+      |> in_force(now)
+      |> read_assignments(mod, tenant)
 
     via_teams =
       if team_ids == [] do
@@ -573,12 +641,54 @@ defmodule AshPlatform.Security.ActorContext do
       else
         sources
         |> Map.fetch!(:team_role)
-        |> Ash.Query.filter(team_id in ^team_ids and (is_nil(valid_until) or valid_until > ^now))
-        |> Ash.Query.select([:role_id, :scoping_business_unit_id])
-        |> read_all(tenant)
+        |> Ash.Query.filter(team_id in ^team_ids)
+        |> in_force(now)
+        |> read_assignments(mod, tenant)
       end
 
-    Enum.map(direct ++ via_teams, &{&1.role_id, &1.scoping_business_unit_id})
+    direct ++ via_teams
+  end
+
+  # A grant counts while `valid_until` is unset or later than `now`: at the instant itself
+  # it is already gone.
+  defp in_force(query, now),
+    do: Ash.Query.filter(query, is_nil(valid_until) or valid_until > ^now)
+
+  # An automation principal's rows need not have the attribute.
+  defp in_force_if_it_ends(%Ash.Query{resource: resource} = query, now) do
+    if Ash.Resource.Info.attribute(resource, :valid_until),
+      do: in_force(query, now),
+      else: query
+  end
+
+  # `{role_id, scope}` per assignment. The scope is nil when its business unit is deleted,
+  # which a `:local` or `:deep` grant reaches nothing through. Asked in the same query, so
+  # that looking costs none.
+  defp read_assignments(query, mod, tenant) do
+    business_unit = Map.fetch!(mod.__sources__(), :business_unit)
+
+    query
+    |> Ash.Query.select([:role_id, :scoping_business_unit_id])
+    |> with_live_scope(business_unit, archivable?(business_unit))
+    |> read_live(tenant)
+    |> Enum.map(fn row ->
+      scope = if Map.get(row.calculations, :live_scope?, true), do: row.scoping_business_unit_id
+      {row.role_id, scope}
+    end)
+  end
+
+  defp with_live_scope(query, _business_unit, false), do: query
+
+  defp with_live_scope(query, business_unit, true) do
+    live_scope = %Ash.Query.Exists{
+      path: [],
+      at_path: [],
+      resource: business_unit,
+      related?: false,
+      expr: expr(id == parent(scoping_business_unit_id) and is_nil(archived_at))
+    }
+
+    Ash.Query.calculate(query, :live_scope?, :boolean, expr(^live_scope))
   end
 
   defp build_grants(_mod, [], _tenant), do: %{}
@@ -586,12 +696,14 @@ defmodule AshPlatform.Security.ActorContext do
   defp build_grants(mod, assignments, tenant) do
     role_ids = assignments |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
 
+    role_privilege = Map.fetch!(mod.__sources__(), :role_privilege)
+
     role_privileges =
-      mod.__sources__()
-      |> Map.fetch!(:role_privilege)
+      role_privilege
       |> Ash.Query.filter(role_id in ^role_ids)
+      |> active_roles(role_privilege)
       |> Ash.Query.load(:privilege)
-      |> read_all(tenant)
+      |> read_live(tenant)
 
     by_role = Enum.group_by(role_privileges, & &1.role_id)
 
@@ -625,7 +737,7 @@ defmodule AshPlatform.Security.ActorContext do
       business_unit
       |> Ash.Query.filter(id in ^business_unit_ids)
       |> Ash.Query.select([:id, :path])
-      |> read_all(tenant)
+      |> read_live(tenant)
 
     case roots do
       [] ->
@@ -638,7 +750,7 @@ defmodule AshPlatform.Security.ActorContext do
           business_unit
           |> Ash.Query.filter(fragment("? LIKE ANY (?)", path, ^prefixes))
           |> Ash.Query.select([:id, :path])
-          |> read_all(tenant)
+          |> read_live(tenant)
 
         Map.new(roots, fn root ->
           ids =
@@ -658,7 +770,7 @@ defmodule AshPlatform.Security.ActorContext do
     mod.__sources__()
     |> Map.fetch!(:access_grant)
     |> Ash.Query.filter(principal_id in ^principal_ids)
-    |> read_all(tenant)
+    |> read_live(tenant)
     |> Enum.reduce(%{}, fn grant, acc ->
       mask = Bitwise.bor(grant.rights_mask || 0, grant.inherited_rights_mask || 0)
 

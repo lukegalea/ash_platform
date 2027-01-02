@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The actor context reads live roles, teams and assignments only
+  (`AshPlatform.Security.ActorContext`, "Live rows only"). The package asks the rows
+  themselves (`archived_at`, `valid_until`), for a person, a team, an automation principal
+  and a manager's reports alike, and in no more queries. A `:local` or `:deep` grant scoped
+  to a deleted business unit reaches no unit.
+  **Breaking:** the host's team membership resource needs a `team` relationship and its role
+  privilege resource a `role` relationship; building a context raises `ArgumentError`
+  without them. Restoring a role or a team makes its assignments count again, so declare
+  the restore in `changes_authority:`. `PrivilegedRoles.holder_ids/2` names the people a
+  deleted role is assigned to, for a review of a change to the role.
 - `AshPlatform.Library`: fragments for nominating one exact version, having a second person
   review it, offering it and withdrawing the offer, with the signals each act emits. The host
   supplies the resources, tenancy, grants and a `AshPlatform.Library.Resolver`. Needs

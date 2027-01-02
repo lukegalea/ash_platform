@@ -21,7 +21,7 @@ defmodule AshPlatform.Security.PrivilegedRoles do
 
   `:actor_context` is the host's `AshPlatform.Security.ActorContext` module: the role
   rows, role privileges and team memberships are read from the resources it names, so
-  who holds a role here is what the context counts. `:privilege` is the host's privilege
+  who is assigned a role here is who the context asks about. `:privilege` is the host's privilege
   resource, which implements `AshPlatform.Security.PrivilegeCatalogue`. `:role` is the
   host's role resource; `role_name/2` reads its `name`.
 
@@ -76,8 +76,11 @@ defmodule AshPlatform.Security.PrivilegedRoles do
       @doc """
       The people who hold the role `role_id` now, in the tenant in `opts`: assigned it
       directly, or members of a team that holds it, while the assignment is in force
-      (`valid_until` unset or later than now) and the team is not archived. What the actor
-      context counts.
+      (`valid_until` unset or later than now) and the team is not archived.
+
+      A deleted role still has the holders it was assigned to, because restoring it gives
+      it back to them: a review of a change to the role is about these people. What they
+      may do now is the actor context's to answer, which counts live roles only.
       """
       @spec holder_ids(Ash.UUID.t() | nil, keyword()) :: [Ash.UUID.t()]
       def holder_ids(role_id, opts),

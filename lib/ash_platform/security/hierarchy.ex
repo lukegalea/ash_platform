@@ -166,7 +166,7 @@ defmodule AshPlatform.Security.Hierarchy do
       |> source(:user)
       |> Ash.Query.filter(manager_id in ^ids)
       |> Ash.Query.select([:id, :owning_business_unit_id])
-      |> ActorContext.read_all(tenant)
+      |> ActorContext.read_live(tenant)
       |> filter_by_business_unit(allowed_bu_ids)
       |> Enum.map(& &1.id)
     end)
@@ -200,6 +200,7 @@ defmodule AshPlatform.Security.Hierarchy do
     |> source(:business_unit)
     |> Ash.Query.filter(id == ^business_unit_id)
     |> Ash.Query.select([:path])
+    |> ActorContext.live()
     |> ActorContext.read_one(tenant)
     |> case do
       %{path: path} ->
@@ -207,7 +208,7 @@ defmodule AshPlatform.Security.Hierarchy do
         |> source(:business_unit)
         |> Ash.Query.filter(like(path, ^(path <> "%")))
         |> Ash.Query.select([:id])
-        |> ActorContext.read_all(tenant)
+        |> ActorContext.read_live(tenant)
         |> MapSet.new(& &1.id)
 
       nil ->
@@ -237,7 +238,7 @@ defmodule AshPlatform.Security.Hierarchy do
             |> source(:position)
             |> Ash.Query.filter(parent_position_id in ^ids)
             |> Ash.Query.select([:id])
-            |> ActorContext.read_all(tenant)
+            |> ActorContext.read_live(tenant)
             |> Enum.map(& &1.id)
           end)
 
@@ -253,7 +254,7 @@ defmodule AshPlatform.Security.Hierarchy do
     |> source(:user)
     |> Ash.Query.filter(position_id in ^position_ids)
     |> Ash.Query.select([:id])
-    |> ActorContext.read_all(tenant)
+    |> ActorContext.read_live(tenant)
     |> Enum.map(& &1.id)
   end
 
@@ -285,12 +286,14 @@ defmodule AshPlatform.Security.Hierarchy do
   defp expand_principals(_mod, [], _tenant), do: []
 
   defp expand_principals(mod, user_ids, tenant) do
+    membership = source(mod, :team_membership)
+
     team_ids =
-      mod
-      |> source(:team_membership)
+      membership
       |> Ash.Query.filter(user_id in ^user_ids)
+      |> ActorContext.active_teams(membership)
       |> Ash.Query.select([:team_id])
-      |> ActorContext.read_all(tenant)
+      |> ActorContext.read_live(tenant)
       |> Enum.map(& &1.team_id)
 
     Enum.uniq(user_ids ++ team_ids)
