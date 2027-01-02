@@ -57,6 +57,11 @@ defmodule AshPlatform.Security.UnreadableContextTest do
       relationships do
         if List.keymember?(fields, :privilege_id, 0) do
           belongs_to :privilege, Test.Privilege, define_attribute?: false
+          belongs_to :role, Test.Role, define_attribute?: false
+        end
+
+        if List.keymember?(fields, :team_id, 0) do
+          belongs_to :team, Test.Squad, define_attribute?: false
         end
       end
 

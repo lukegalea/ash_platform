@@ -6,10 +6,11 @@ if config_env() == :test do
   config :ash, disable_async?: true
   config :ash_platform, actor_context: AshPlatform.Test.ActorContext
 
-  # The Library's test host. `MIX_ENV=test mix ash.codegen <name>` writes its migrations.
+  # The test hosts on Postgres. `MIX_ENV=test mix ash.codegen <name>` writes its migrations.
   config :ash_platform,
     ecto_repos: [AshPlatform.Test.Repo],
-    ash_domains: [AshPlatform.Test.Library]
+    ash_domains: [AshPlatform.Test.Library, AshPlatform.Test.LiveRows.Domain],
+    live_rows_hierarchy: [mode: :manager]
 
   config :ash_platform, AshPlatform.Test.Repo,
     hostname: System.get_env("DB_HOST", "localhost"),

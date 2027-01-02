@@ -118,6 +118,7 @@ defmodule AshPlatform.Test.RolePrivilege do
 
   relationships do
     belongs_to :privilege, AshPlatform.Test.Privilege, public?: true
+    belongs_to :role, AshPlatform.Test.Role, define_attribute?: false
   end
 
   actions do
@@ -238,6 +239,10 @@ defmodule AshPlatform.Test.TeamMembership do
     uuid_primary_key :id
     attribute :user_id, :uuid, allow_nil?: false, public?: true
     attribute :team_id, :uuid, allow_nil?: false, public?: true
+  end
+
+  relationships do
+    belongs_to :team, AshPlatform.Test.Squad, define_attribute?: false
   end
 
   actions do
